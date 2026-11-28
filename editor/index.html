@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素编辑器 · Lumina-Animate</title>
+<style>
+  /* 这是**编辑工具**，不是交付页：为了导入自己的截图，它必须用 FileReader + canvas。
+     交付页（task-1/2/3）仍然保持"零图片、零外链"。 */
+  :root{
+    --bg:#15161b; --bg2:#1c1e25; --bg3:#232631; --line:#2e3240;
+    --fg:#e7e8ef; --fg2:#9aa0b4; --fg3:#666d84;
+    --pink:#f0699a; --blue:#4aa8ff; --warn:#f2c14e; --ok:#5ad39a;
+    --bar:44px; --status:26px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--fg); overflow:hidden;
+    font:13px/1.45 "Segoe UI",system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+  }
+  code,kbd,.mono{font-family:ui-monospace,Consolas,"Cascadia Mono",monospace}
+
+  header{
+    display:flex; align-items:center; gap:12px; height:var(--bar); padding:0 14px;
+    background:var(--bg2); border-bottom:1px solid var(--line);
+  }
+  .brand{font-weight:600}
+  .brand small{color:var(--fg3); font-weight:400; margin-left:8px}
+  .spacer{flex:1}
+  .btn{
+    appearance:none; border:1px solid var(--line); background:var(--bg3); color:var(--fg);
+    padding:6px 11px; border-radius:7px; cursor:pointer; font:inherit; white-space:nowrap;
+  }
+  .btn:hover{border-color:#3d4356; background:#2a2e3b}
+  .btn[disabled]{opacity:.4; cursor:not-allowed}
+  .btn.primary{background:linear-gradient(180deg,#e7598c,#d2457a); border-color:#b93b6a; color:#fff}
+  .btn.ghost{background:transparent}
+  .seg{display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden}
+  .seg button{appearance:none; border:0; background:var(--bg3); color:var(--fg2); padding:5px 10px; font:inherit; cursor:pointer}
+  .seg button + button{border-left:1px solid var(--line)}
+  .seg button.on{background:#33202b; color:#ffd9e5}
+
+  main{display:flex; height:calc(100% - var(--bar) - var(--status))}
+  aside{width:252px; flex:0 0 252px; background:var(--bg2); border-right:1px solid var(--line); overflow-y:auto; padding:12px}
+  aside h2{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--fg3); margin:14px 0 8px; font-weight:600}
+  aside h2:first-child{margin-top:0}
+
+  .tools{display:grid; grid-template-columns:repeat(4,1fr); gap:6px}
+  .tool{
+    height:42px; display:flex; align-items:center; justify-content:center; position:relative;
+    background:var(--bg3); border:1px solid var(--line); border-radius:8px; cursor:pointer;
+    color:var(--fg2); font-size:17px; user-select:none;
+  }
+  .tool:hover{color:var(--fg); border-color:#3d4356}
+  .tool.on{background:#33202b; border-color:var(--pink); color:#ffd9e5}
+  .tool b{position:absolute; right:4px; bottom:0; font-size:9px; color:var(--fg3); font-weight:400}
+
+  .row{display:flex; align-items:center; gap:8px; margin:8px 0}
+  .row > label{color:var(--fg2); white-space:nowrap}
+  .row > .btn,.row > .seg{flex:1}
+  input[type=range]{flex:1; accent-color:var(--pink); min-width:0}
+  input[type=color]{width:100%; height:32px; padding:0; border:1px solid var(--line); border-radius:7px; background:var(--bg3); cursor:pointer}
+  .cols{display:flex; gap:6px}
+  .cols > *{flex:1}
+  input[type=checkbox]{accent-color:var(--pink)}
+
+  .pal{display:flex; flex-wrap:wrap; gap:4px; margin-top:6px}
+  .sw{width:22px; height:22px; border-radius:5px; cursor:pointer; border:1px solid rgba(255,255,255,.15)}
+  .sw:hover{outline:2px solid #8b93ad; outline-offset:1px}
+  .sw.on{outline:2px solid #fff; outline-offset:1px}
+  .muted{color:var(--fg3); font-size:11px}
+  .hint{color:var(--fg3); font-size:11px; line-height:1.8; margin-top:4px}
+  .hint kbd{font-size:10px; padding:0 4px}
+  kbd{background:var(--bg3); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; font-size:11px}
+
+  #stage{
+    position:relative; flex:1; min-width:0; overflow:hidden;
+    background:
+      linear-gradient(45deg,#1a1c22 25%,transparent 25%,transparent 75%,#1a1c22 75%),
+      linear-gradient(45deg,#1a1c22 25%,transparent 25%,transparent 75%,#1a1c22 75%),
+      #101116;
+    background-size:24px 24px; background-position:0 0,12px 12px;
+  }
+  #view{display:block; width:100%; height:100%; cursor:crosshair; touch-action:none}
+  #view.pan{cursor:grab}
+  #view.panning{cursor:grabbing}
+
+  #empty{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none}
+  #empty .card{
+    pointer-events:auto; text-align:center; max-width:470px; padding:26px 32px;
+    border:1.5px dashed #3a3f52; border-radius:14px; background:rgba(28,30,37,.88);
+  }
+  #empty h1{margin:0 0 6px; font-size:16px}
+  #empty p{margin:6px 0; color:var(--fg2)}
+  #empty .kbdrow{margin-top:14px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap; color:var(--fg2)}
+  #drop{
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center; z-index:5;
+    background:rgba(240,105,154,.14); border:3px dashed var(--pink); font-size:16px; color:#ffd9e5;
+  }
+  #drop.on{display:flex}
+
+  #strip{
+    position:absolute; left:10px; bottom:10px; display:flex; gap:8px; max-width:calc(100% - 20px);
+    overflow-x:auto; padding:6px; border-radius:10px; background:rgba(21,22,27,.84);
+    border:1px solid var(--line);
+  }
+  #strip:empty{display:none}
+  .thumb{width:76px; flex:0 0 76px; cursor:pointer; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:#0d0e12; position:relative}
+  .thumb.on{border-color:var(--pink); box-shadow:0 0 0 1px var(--pink)}
+  .thumb img{display:block; width:100%; height:44px; object-fit:cover; image-rendering:pixelated}
+  .thumb span{display:block; font-size:10px; padding:2px 4px; color:var(--fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .thumb .dot{position:absolute; top:3px; right:3px; width:7px; height:7px; border-radius:50%; background:var(--warn); box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+
+  footer{
+    height:var(--status); display:flex; align-items:center; gap:18px; padding:0 14px;
+    background:var(--bg2); border-top:1px solid var(--line); color:var(--fg2); font-size:12px; white-space:nowrap; overflow:hidden;
+  }
+  footer b{color:var(--fg); font-weight:600}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">像素编辑器<small>Lumina-Animate · 手改截图</small></div>
+  <button class="btn" id="btnOpen">导入图片…</button>
+  <button class="btn ghost" id="btnOpenDir">导入文件夹…</button>
+  <div class="spacer"></div>
+  <div class="seg" id="segCompare" title="对比模式（C 切换）">
+    <button data-mode="edit" class="on">编辑</button>
+    <button data-mode="orig">原图</button>
+    <button data-mode="diff">差异</button>
+  </div>
+  <button class="btn" id="btnUndo">撤销</button>
+  <button class="btn" id="btnRedo">重做</button>
+  <button class="btn primary" id="btnSave">导出 PNG</button>
+</header>
+
+<main>
+  <aside>
+    <h2>工具</h2>
+    <div class="tools" id="tools">
+      <div class="tool on" data-tool="pencil" title="铅笔 (B)">画<b>B</b></div>
+      <div class="tool" data-tool="eraser" title="橡皮：擦成透明 (E)">擦<b>E</b></div>
+      <div class="tool" data-tool="fill" title="油漆桶：填满同色区域 (G)">填<b>G</b></div>
+      <div class="tool" data-tool="picker" title="吸管：取色 (I)，也可按住 Alt 点">取<b>I</b></div>
+    </div>
+
+    <div class="row"><label>笔刷</label>
+      <input type="range" id="brush" min="1" max="16" step="1" value="1">
+      <span class="mono muted" id="brushVal" style="width:14px;text-align:right">1</span>
+    </div>
+
+    <h2>颜色</h2>
+    <div class="cols">
+      <div style="flex:1">
+        <input type="color" id="color" value="#ffffff" title="主色（左键）">
+        <div class="mono muted" id="colorHex" style="text-align:center;margin-top:2px">#ffffff 主</div>
+      </div>
+      <div style="flex:1">
+        <input type="color" id="colorAlt" value="#000000" title="副色（右键）">
+        <div class="mono muted" id="colorAltHex" style="text-align:center;margin-top:2px">#000000 副</div>
+      </div>
+    </div>
+    <div class="row"><label><input type="checkbox" id="onlyPal" checked> 落笔颜色吸附到原图色板</label></div>
+    <div class="pal" id="pal"></div>
+    <div class="muted" id="palInfo" style="margin-top:6px">—</div>
+
+    <h2>视图</h2>
+    <div class="row"><label><input type="checkbox" id="grid" checked> 像素网格（≥6 倍）</label></div>
+    <div class="row">
+      <button class="btn ghost" id="btnFit">适应窗口</button>
+      <button class="btn ghost" id="btn1x">1:1</button>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="btnZoomOut">－</button>
+      <span class="mono muted" id="zoomVal" style="flex:1;text-align:center">100%</span>
+      <button class="btn ghost" id="btnZoomIn">＋</button>
+    </div>
+
+    <h2>导出</h2>
+    <div class="row">
+      <button class="btn ghost" id="btnSave2">PNG ×2</button>
+      <button class="btn ghost" id="btnSave4">PNG ×4</button>
+    </div>
+    <div class="row"><button class="btn ghost" id="btnSaveAll">导出全部改动</button></div>
+    <div class="row"><button class="btn ghost" id="btnDiff" title="逐像素清单，可以直接交给代码回放">导出差异 JSON</button></div>
+    <div class="row"><button class="btn ghost" id="btnRevert">放弃本图改动</button></div>
+
+    <div class="hint">
+      <kbd>B</kbd><kbd>E</kbd><kbd>G</kbd><kbd>I</kbd> 工具 ·
+      <kbd>[</kbd><kbd>]</kbd> 笔刷<br>
+      <kbd>Alt</kbd>+点击 吸管 · 右键用副色画面<br>
+      <kbd>空格</kbd>+拖 / 中键 平移 · 滚轮 缩放<br>
+      <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销 · <kbd>C</kbd> 对比 · <kbd>0</kbd> 适应
+    </div>
+  </aside>
+
+  <section id="stage">
+    <canvas id="view"></canvas>
+    <div id="empty">
+      <div class="card">
+        <h1>把截图拖进来</h1>
+        <p>PNG / JPG / WebP，可以一次拖多张。</p>
+        <p class="muted">也可以 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴，或点「导入文件夹」把整个 <code>_shots</code> 读进来。<br>改动只存在内存里，导出 PNG 才算落地。</p>
+        <div class="kbdrow">
+          <span><kbd>B</kbd> 铅笔</span><span><kbd>E</kbd> 橡皮</span>
+          <span><kbd>G</kbd> 油漆桶</span><span><kbd>I</kbd> 吸管</span>
+          <span><kbd>C</kbd> 原图对比</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd> 导出</span>
+        </div>
+      </div>
+    </div>
+    <div id="drop">松手导入</div>
+    <div id="strip"></div>
+  </section>
+</main>
+
+<footer>
+  <span id="stFile">未打开文件</span>
+  <span id="stSize">—</span>
+  <span id="stZoom">—</span>
+  <span id="stPos">—</span>
+  <span id="stCol">—</span>
+  <span id="stChange" style="margin-left:auto">—</span>
+</footer>
+
+<input type="file" id="file" accept="image/*" multiple class="hidden">
+<input type="file" id="fileDir" webkitdirectory directory multiple class="hidden">
+
+<script>
+'use strict';
+/* ==========================================================================
+   像素编辑器 —— 单文件、零外链
+   数据流：文件 → FileReader → <img> → canvas → ImageData
+           所有绘制直接改 ImageData（doc.data），再 putImageData 回画布，
+           所以"取色 / 差异导出 / 导出 PNG"永远和屏幕上一致。
+   ========================================================================== */
+
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const hex = (r, g, b) => '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+const parseHex = h => {
+  h = String(h).replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+};
+
+const S = {
+  docs: [], active: -1,
+  tool: 'pencil', color: '#ffffff', alt: '#000000', brush: 1,
+  zoom: 1, panX: 0, panY: 0,
+  grid: true, compare: 'edit', spaceDown: false, hover: null, onlyPal: true,
+};
+const cur = () => S.docs[S.active] || null;
+const view = $('#view');
+const vctx = view.getContext('2d');
+
+/* ------------------------------------------------------------------ 文档 */
+function origCanvas(doc) {
+  if (!doc._origCv) {
+    const cv = document.createElement('canvas');
+    cv.width = doc.w; cv.height = doc.h;
+    const id = new ImageData(new Uint8ClampedArray(doc.orig), doc.w, doc.h);
+    cv.getContext('2d').putImageData(id, 0, 0);
+    doc._origCv = cv;
+  }
+  return doc._origCv;
+}
+
+function makeDoc(name, w, h, imageData) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.putImageData(imageData, 0, 0);
+  const doc = {
+    name, w, h, cv, ctx,
+    data: imageData.data,
+    orig: new Uint8ClampedArray(imageData.data),
+    undo: [], redo: [], dirty: false,
+    diffCache: null, base: null, bbox: null, thumbSrc: '',
+  };
+  doc.origCv = () => origCanvas(doc);
+  doc.thumbSrc = makeThumb(doc);
+  return doc;
+}
+
+function makeThumb(doc) {
+  const H = 44, W = Math.max(1, Math.round(doc.w * H / doc.h));
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  c.drawImage(doc.cv, 0, 0, W, H);
+  return cv.toDataURL('image/png');
+}
+
+function addDoc(doc) {
+  S.docs.push(doc);
+  S.docs.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  S.active = S.docs.indexOf(doc);
+  renderStrip(); syncPalette(); fitView();
+}
+
+/* ------------------------------------------------------------------ 导入 */
+function readFiles(files) {
+  const list = Array.from(files).filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+  if (!list.length) return;
+  list.forEach(file => {
+    const fr = new FileReader();
+    fr.onload = () => loadSrc(fr.result, file.webkitRelativePath || file.name);
+    fr.readAsDataURL(file);
+  });
+}
+
+function loadSrc(src, name, done) {
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas');
+    cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    const id = ctx.getImageData(0, 0, cv.width, cv.height);
+    const doc = makeDoc(name || 'image.png', cv.width, cv.height, id);
+    if (done) done(doc); else addDoc(doc);
+  };
+  img.onerror = () => console.warn('读不了这张图：', name);
+  img.src = src;
+}
+
+/* ------------------------------------------------------------------ 视图 */
+function stageSize() {
+  const r = $('#stage').getBoundingClientRect();
+  return { w: r.width, h: r.height };
+}
+
+function draw() {
+  const { w: sw, h: sh } = stageSize();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (view.width !== Math.round(sw * dpr) || view.height !== Math.round(sh * dpr)) {
+    view.width = Math.round(sw * dpr); view.height = Math.round(sh * dpr);
+  }
+  vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  vctx.imageSmoothingEnabled = false;
+  vctx.clearRect(0, 0, sw, sh);
+
+  const doc = cur();
+  $('#empty').classList.toggle('hidden', !!doc);
+  if (!doc) return;
+
+  const z = S.zoom;
+  const dw = doc.w * z, dh = doc.h * z;
+
+  vctx.save();
+  vctx.shadowColor = 'rgba(0,0,0,.6)'; vctx.shadowBlur = 18;
+  vctx.fillStyle = '#0b0c10';
+  vctx.fillRect(S.panX, S.panY, dw, dh);
+  vctx.restore();
+
+  const src = (S.compare === 'orig') ? doc.origCv() : doc.cv;
+  vctx.drawImage(src, 0, 0, doc.w, doc.h, S.panX, S.panY, dw, dh);
+
+  if (S.compare === 'diff') {
+    vctx.fillStyle = 'rgba(240,60,140,.8)';
+    for (const [x, y, w, h] of diffRects(doc)) {
+      vctx.fillRect(S.panX + x * z, S.panY + y * z, w * z, h * z);
+    }
+  }
+
+  if (S.grid && z >= 6) {
+    vctx.save();
+    vctx.strokeStyle = 'rgba(255,255,255,.10)';
+    vctx.lineWidth = 1;
+    vctx.beginPath();
+    const x0 = Math.max(0, Math.floor(-S.panX / z)), x1 = Math.min(doc.w, Math.ceil((sw - S.panX) / z));
+    const y0 = Math.max(0, Math.floor(-S.panY / z)), y1 = Math.min(doc.h, Math.ceil((sh - S.panY) / z));
+    for (let x = x0; x <= x1; x++) {
+      const px = Math.round(S.panX + x * z) + .5;
+      vctx.moveTo(px, S.panY + y0 * z); vctx.lineTo(px, S.panY + y1 * z);
+    }
+    for (let y = y0; y <= y1; y++) {
+      const py = Math.round(S.panY + y * z) + .5;
+      vctx.moveTo(S.panX + x0 * z, py); vctx.lineTo(S.panX + x1 * z, py);
+    }
+    vctx.stroke();
+    vctx.restore();
+  }
+
+  // 悬停像素的十字高亮
+  const hv = S.hover;
+  if (hv && hv.inside && z >= 4) {
+    vctx.strokeStyle = 'rgba(240,105,154,.95)';
+    vctx.lineWidth = 1;
+    vctx.strokeRect(S.panX + hv.x * z - .5, S.panY + hv.y * z - .5, z + 1, z + 1);
+  }
+
+  vctx.strokeStyle = 'rgba(240,105,154,.5)';
+  vctx.lineWidth = 1;
+  vctx.strokeRect(S.panX - .5, S.panY - .5, dw + 1, dh + 1);
+}
+
+/* ------------------------------------------------------------------ 差异 */
+function diffRects(doc) {
+  if (doc.diffCache) return doc.diffCache;
+  const out = [], W = doc.w, d = doc.data, o = doc.orig;
+  for (let y = 0; y < doc.h; y++) {
+    let run = -1;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const diff = d[i] !== o[i] || d[i + 1] !== o[i + 1] || d[i + 2] !== o[i + 2] || d[i + 3] !== o[i + 3];
+      if (diff && run < 0) run = x;
+      else if (!diff && run >= 0) { out.push([run, y, x - run, 1]); run = -1; }
+    }
+    if (run >= 0) out.push([run, y, W - run, 1]);
+  }
+  doc.diffCache = out;
+  return out;
+}
+
+function countChanges(doc) {
+  let n = 0; const d = doc.data, o = doc.orig;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] !== o[i] || d[i + 1] !== o[i + 1] || d[i + 2] !== o[i + 2] || d[i + 3] !== o[i + 3]) n++;
+  }
+  return n;
+}
+
+/* ------------------------------------------------------------------ 写入 */
+function flushRect(doc, x, y, w, h) {
+  x = Math.max(0, x | 0); y = Math.max(0, y | 0);
+  w = Math.min(doc.w - x, w | 0); h = Math.min(doc.h - y, h | 0);
+  if (w <= 0 || h <= 0) return;
+  const sub = new ImageData(w, h);
+  for (let j = 0; j < h; j++) {
+    const s = ((y + j) * doc.w + x) * 4;
+    sub.data.set(doc.data.subarray(s, s + w * 4), j * w * 4);
+  }
+  doc.ctx.putImageData(sub, x, y);
+  doc.diffCache = null;
+}
+
+function touch(doc, x, y, w, h) {
+  const b = doc.bbox;
+  if (!b) { doc.bbox = { x, y, x2: x + w - 1, y2: y + h - 1 }; return; }
+  if (x < b.x) b.x = x;
+  if (y < b.y) b.y = y;
+  if (x + w - 1 > b.x2) b.x2 = x + w - 1;
+  if (y + h - 1 > b.y2) b.y2 = y + h - 1;
+}
+
+function extract(src, W, x, y, w, h) {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    const s = ((y + j) * W + x) * 4;
+    out.set(src.subarray(s, s + w * 4), j * w * 4);
+  }
+  return out;
+}
+
+function beginStroke(doc) {
+  if (doc.base) return;              // 一次笔画只存一份快照
+  doc.base = doc.data.slice();
+  doc.bbox = null;
+}
+
+function endStroke(doc) {
+  const b = doc.bbox, base = doc.base;
+  doc.base = null; doc.bbox = null;
+  if (!b || !base) return;
+  const x = clamp(b.x, 0, doc.w - 1), y = clamp(b.y, 0, doc.h - 1);
+  const w = clamp(b.x2, 0, doc.w - 1) - x + 1, h = clamp(b.y2, 0, doc.h - 1) - y + 1;
+  doc.undo.push({ x, y, w, h, before: extract(base, doc.w, x, y, w, h), after: extract(doc.data, doc.w, x, y, w, h) });
+  if (doc.undo.length > 80) doc.undo.shift();
+  doc.redo.length = 0;
+  doc.dirty = true;
+  doc.diffCache = null;
+  doc.thumbSrc = makeThumb(doc);
+  renderStrip(); draw(); updateStatus();
+}
+
+function applyPatch(doc, p, which) {
+  const buf = which === 'before' ? p.before : p.after;
+  for (let j = 0; j < p.h; j++) {
+    doc.data.set(buf.subarray(j * p.w * 4, (j + 1) * p.w * 4), ((p.y + j) * doc.w + p.x) * 4);
+  }
+  flushRect(doc, p.x, p.y, p.w, p.h);
+}
+
+function doUndo() {
+  const doc = cur(); if (!doc || !doc.undo.length) return;
+  const p = doc.undo.pop(); applyPatch(doc, p, 'before'); doc.redo.push(p);
+  doc.diffCache = null; doc.thumbSrc = makeThumb(doc);
+  renderStrip(); draw(); updateStatus();
+}
+
+function doRedo() {
+  const doc = cur(); if (!doc || !doc.redo.length) return;
+  const p = doc.redo.pop(); applyPatch(doc, p, 'after'); doc.undo.push(p);
+  doc.diffCache = null; doc.thumbSrc = makeThumb(doc);
+  renderStrip(); draw(); updateStatus();
+}
+
+/* 方形笔刷 */
+function stamp(doc, px, py, rgba) {
+  const s = S.brush;
+  const x0 = px - (s >> 1), y0 = py - (s >> 1);
+  const xs = clamp(x0, 0, doc.w), ys = clamp(y0, 0, doc.h);
+  const xe = clamp(x0 + s, 0, doc.w), ye = clamp(y0 + s, 0, doc.h);
+  const w = xe - xs, h = ye - ys;
+  if (w <= 0 || h <= 0) return;
+  for (let y = ys; y < ye; y++) {
+    for (let x = xs; x < xe; x++) {
+      const i = (y * doc.w + x) * 4;
+      doc.data[i] = rgba[0]; doc.data[i + 1] = rgba[1]; doc.data[i + 2] = rgba[2]; doc.data[i + 3] = rgba[3];
+    }
+  }
+  flushRect(doc, xs, ys, w, h);
+  touch(doc, xs, ys, w, h);
+}
+
+/* 4 连通洪水填充（颜色完全相等） */
+function floodFill(doc, sx, sy, rgba) {
+  const W = doc.w, H = doc.h, d = doc.data;
+  if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
+  const at = (x, y) => (y * W + x) * 4;
+  const i0 = at(sx, sy);
+  const c0 = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
+  if (c0[0] === rgba[0] && c0[1] === rgba[1] && c0[2] === rgba[2] && c0[3] === rgba[3]) return;
+  const same = i => d[i] === c0[0] && d[i + 1] === c0[1] && d[i + 2] === c0[2] && d[i + 3] === c0[3];
+  const stack = [[sx, sy]];
+  let minx = sx, maxx = sx, miny = sy, maxy = sy, guard = 0;
+  while (stack.length) {
+    const [x, y] = stack.pop();
+    if (!same(at(x, y))) continue;
+    let xl = x;
+    while (xl > 0 && same(at(xl - 1, y))) xl--;
+    let xr = x;
+    while (xr < W - 1 && same(at(xr + 1, y))) xr++;
+    for (let xx = xl; xx <= xr; xx++) {
+      const j = at(xx, y);
+      d[j] = rgba[0]; d[j + 1] = rgba[1]; d[j + 2] = rgba[2]; d[j + 3] = rgba[3];
+      if (y > 0 && same(at(xx, y - 1))) stack.push([xx, y - 1]);
+      if (y < H - 1 && same(at(xx, y + 1))) stack.push([xx, y + 1]);
+    }
+    if (xl < minx) minx = xl; if (xr > maxx) maxx = xr;
+    if (y < miny) miny = y; if (y > maxy) maxy = y;
+    if (++guard > 2e6) break;
+  }
+  flushRect(doc, minx, miny, maxx - minx + 1, maxy - miny + 1);
+  touch(doc, minx, miny, maxx - minx + 1, maxy - miny + 1);
+}
+
+/* 两点之间补线，避免快速拖动断点 */
+function lineTo(doc, a, b, rgba) {
+  let x0 = a.x, y0 = a.y;
+  const x1 = b.x, y1 = b.y;
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy, guard = 0;
+  for (;;) {
+    stamp(doc, x0, y0, rgba);
+    if ((x0 === x1 && y0 === y1) || ++guard > 5000) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 < dx) { err += dx; y0 += sy; }
+  }
+}
+
+/* ------------------------------------------------------------------ 坐标 */
+function toDoc(ev) {
+  const doc = cur(); if (!doc) return null;
+  const r = view.getBoundingClientRect();
+  const x = Math.floor((ev.clientX - r.left - S.panX) / S.zoom);
+  const y = Math.floor((ev.clientY - r.top - S.panY) / S.zoom);
+  return { x, y, inside: x >= 0 && y >= 0 && x < doc.w && y < doc.h };
+}
+function colorAt(doc, x, y) {
+  if (x < 0 || y < 0 || x >= doc.w || y >= doc.h) return null;
+  const i = (y * doc.w + x) * 4;
+  if (doc.data[i + 3] < 8) return null;
+  return hex(doc.data[i], doc.data[i + 1], doc.data[i + 2]);
+}
+
+/* ------------------------------------------------------------------ 指针 */
+let painting = false, panning = false, panStart = null, lastPt = null, usingAlt = false;
+
+view.addEventListener('contextmenu', e => e.preventDefault());
+
+view.addEventListener('pointerdown', ev => {
+  const doc = cur(); if (!doc) return;
+  view.setPointerCapture(ev.pointerId);
+  if (ev.button === 1 || S.spaceDown) {
+    panning = true; view.classList.add('panning');
+    panStart = { x: ev.clientX - S.panX, y: ev.clientY - S.panY };
+    return;
+  }
+  const pt = toDoc(ev); if (!pt) return;
+  usingAlt = ev.button === 2;
+  const tool = (ev.altKey || S.tool === 'picker') ? 'picker' : S.tool;
+  if (tool === 'picker') {
+    const c = colorAt(doc, pt.x, pt.y);
+    if (c) setColor(c, ev.shiftKey ? 'alt' : 'main');
+    return;
+  }
+  if (!pt.inside) return;
+  beginStroke(doc);
+  if (tool === 'fill') { floodFill(doc, pt.x, pt.y, brushRGBA()); return; }
+  painting = true; lastPt = pt;
+  stamp(doc, pt.x, pt.y, brushRGBA());
+  draw();
+});
+
+view.addEventListener('pointermove', ev => {
+  const doc = cur(); if (!doc) return;
+  if (panning) {
+    S.panX = ev.clientX - panStart.x;
+    S.panY = ev.clientY - panStart.y;
+    draw(); return;
+  }
+  const pt = toDoc(ev);
+  S.hover = pt;
+  posReadout(pt);
+  if (painting && pt) {
+    const tool = (ev.altKey || S.tool === 'picker') ? 'picker' : S.tool;
+    if (tool === 'pencil' || tool === 'eraser') {
+      lineTo(doc, lastPt, pt, brushRGBA());
+      draw();
+    }
+    lastPt = pt;
+  } else if (S.zoom >= 4) {
+    draw();
+  }
+});
+
+function endPaint() {
+  if (panning) { panning = false; view.classList.remove('panning'); return; }
+  const doc = cur();
+  if (painting && doc) { painting = false; lastPt = null; endStroke(doc); }
+}
+view.addEventListener('pointerup', endPaint);
+view.addEventListener('pointercancel', endPaint);
+view.addEventListener('pointerleave', () => {
+  $('#stPos').textContent = '—'; $('#stCol').textContent = '—';
+  S.hover = null; if (S.zoom >= 4) draw();
+});
+
+function nearestPaletteColor(doc, hexStr) {
+  if (!doc.palette || !doc.palette.length) return hexStr;
+  const [r, g, b] = parseHex(hexStr);
+  let best = -1, bestD = 1e9;
+  for (const k of doc.palette) {
+    const dr = ((k >> 16) & 255) - r, dg = ((k >> 8) & 255) - g, db = (k & 255) - b;
+    const d = dr * dr * 2 + dg * dg * 3 + db * db;
+    if (d < bestD) { bestD = d; best = k; }
+  }
+  return best < 0 ? hexStr : hex((best >> 16) & 255, (best >> 8) & 255, best & 255);
+}
+
+// 颜色统一在这一层吸附到"原图里真实存在的颜色"，
+// 这样落笔不会凭空引入新色（20 色风格的页面最怕这个）
+function snapColor(c) {
+  const doc = cur();
+  return (S.onlyPal && doc && doc.palette && doc.palette.length) ? nearestPaletteColor(doc, c) : c;
+}
+
+function brushRGBA() {
+  if (S.tool === 'eraser') return [0, 0, 0, 0];
+  return [...parseHex(usingAlt ? S.alt : S.color), 255];
+}
+
+/* ------------------------------------------------------------------ 缩放 */
+const clampZoom = z => clamp(z, .1, 64);
+
+function zoomAt(factor, cx, cy) {
+  const doc = cur(); if (!doc) return;
+  const z0 = S.zoom, z1 = clampZoom(z0 * factor);
+  const s = stageSize();
+  cx = (cx == null) ? s.w / 2 : cx;
+  cy = (cy == null) ? s.h / 2 : cy;
+  const dx = (cx - S.panX) / z0, dy = (cy - S.panY) / z0;
+  S.zoom = z1;
+  S.panX = cx - dx * z1;
+  S.panY = cy - dy * z1;
+  draw(); updateStatus();
+}
+
+function fitView() {
+  const doc = cur(); if (!doc) { draw(); updateStatus(); return; }
+  const { w, h } = stageSize();
+  const pad = 44;
+  let z = Math.min((w - pad) / doc.w, (h - pad) / doc.h);
+  z = z >= 3 ? Math.floor(z) : z;      // 大图别用非整数倍，免得看着糊
+  S.zoom = clampZoom(z);
+  S.panX = Math.round((w - doc.w * S.zoom) / 2);
+  S.panY = Math.round((h - doc.h * S.zoom) / 2);
+  draw(); updateStatus();
+}
+
+function oneToOne() {
+  const doc = cur(); if (!doc) return;
+  const { w, h } = stageSize();
+  S.zoom = 1;
+  S.panX = Math.round((w - doc.w) / 2);
+  S.panY = Math.round((h - doc.h) / 2);
+  draw(); updateStatus();
+}
+
+view.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  const r = view.getBoundingClientRect();
+  zoomAt(ev.deltaY < 0 ? 1.2 : 1 / 1.2, ev.clientX - r.left, ev.clientY - r.top);
+}, { passive: false });
+
+/* ------------------------------------------------------------------ 调色板 */
+function scanColors(doc) {
+  const m = new Map();
+  const d = doc.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue;
+    const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return m;
+}
+
+/* 把 Δ≤4/通道 的颜色并成一组（取该组里出现最多的那个**精确**颜色当代表，
+   这样落笔用的颜色一定还是图里本来就有的颜色，不会凭空多出新色） */
+function groupColors(map) {
+  const bins = new Map();
+  for (const [k, cnt] of map) {
+    const r = (k >> 16) & 255, g = (k >> 8) & 255, b = k & 255;
+    const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+    const hit = bins.get(key);
+    if (!hit) bins.set(key, { best: k, bestCnt: cnt, total: cnt });
+    else { hit.total += cnt; if (cnt > hit.bestCnt) { hit.best = k; hit.bestCnt = cnt; } }
+  }
+  return [...bins.values()].sort((a, b) => b.total - a.total);
+}
+
+function syncPalette() {
+  const doc = cur(), box = $('#pal'), info = $('#palInfo');
+  box.innerHTML = '';
+  if (!doc) { info.textContent = '—'; return; }
+  const full = scanColors(doc);
+  doc.palette = [...full.keys()];          // 吸附用
+  const groups = groupColors(full);
+  const shown = groups.slice(0, 60);
+  for (const { best: k, total: cnt } of shown) {
+    const c = hex((k >> 16) & 255, (k >> 8) & 255, k & 255);
+    const sw = document.createElement('div');
+    sw.className = 'sw' + (c.toLowerCase() === S.color.toLowerCase() ? ' on' : '');
+    sw.style.background = c;
+    sw.dataset.c = c;
+    sw.title = c + ' · ' + cnt.toLocaleString() + ' px（右键设为副色）';
+    sw.onclick = () => setColor(c, 'main');
+    sw.oncontextmenu = e => { e.preventDefault(); setColor(c, 'alt'); };
+    box.appendChild(sw);
+  }
+  info.textContent = full.size.toLocaleString() + ' 个色值 → 合并近似色后 ' + groups.length.toLocaleString() + ' 组'
+    + (groups.length > shown.length ? '（显示前 60 组）' : '');
+  setColor(S.color, 'main');   // 调色板就绪后把当前色吸附一次
+}
+
+function setColor(c, which) {
+  c = snapColor(String(c).toLowerCase());
+  if (which === 'alt') { S.alt = c; $('#colorAlt').value = c; $('#colorAltHex').textContent = c + ' 副'; }
+  else { S.color = c; $('#color').value = c; $('#colorHex').textContent = c + ' 主'; }
+  $$('#pal .sw').forEach(sw => sw.classList.toggle('on', sw.dataset.c.toLowerCase() === S.color.toLowerCase()));
+}
+
+/* ------------------------------------------------------------------ 缩略图 */
+function renderStrip() {
+  const strip = $('#strip');
+  strip.innerHTML = '';
+  S.docs.forEach((doc, i) => {
+    const el = document.createElement('div');
+    el.className = 'thumb' + (i === S.active ? ' on' : '');
+    el.title = doc.name + (doc.dirty ? '（已改动）' : '');
+    const img = document.createElement('img');
+    img.src = doc.thumbSrc; img.alt = doc.name;
+    const sp = document.createElement('span');
+    sp.textContent = doc.name;
+    el.append(img, sp);
+    if (doc.dirty) { const dot = document.createElement('i'); dot.className = 'dot'; el.appendChild(dot); }
+    el.onclick = () => { S.active = i; renderStrip(); syncPalette(); setColor(S.color, 'main'); fitView(); };
+    strip.appendChild(el);
+  });
+}
+
+/* ------------------------------------------------------------------ 状态栏 */
+function updateStatus() {
+  const doc = cur();
+  if (!doc) {
+    $('#stFile').textContent = '未打开文件';
+    $('#stSize').textContent = '—'; $('#stZoom').textContent = '—'; $('#stChange').textContent = '—';
+    $('#btnUndo').disabled = $('#btnRedo').disabled = true;
+    return;
+  }
+  $('#stFile').textContent = doc.name;
+  $('#stSize').textContent = doc.w + '×' + doc.h;
+  $('#stZoom').textContent = Math.round(S.zoom * 100) + '%';
+  $('#zoomVal').textContent = Math.round(S.zoom * 100) + '%';
+  $('#btnUndo').disabled = !doc.undo.length;
+  $('#btnRedo').disabled = !doc.redo.length;
+  const n = countChanges(doc);
+  $('#stChange').textContent = n ? '已改 ' + n.toLocaleString() + ' 像素' : '未改动';
+  $('#stChange').style.color = n ? 'var(--warn)' : 'var(--fg2)';
+}
+function posReadout(pt) {
+  const doc = cur();
+  if (!pt || !pt.inside || !doc) {
+    $('#stPos').textContent = pt ? '(' + pt.x + ', ' + pt.y + ')' : '—';
+    $('#stCol').textContent = '—';
+    return;
+  }
+  $('#stPos').textContent = '(' + pt.x + ', ' + pt.y + ')';
+  const c = colorAt(doc, pt.x, pt.y);
+  $('#stCol').textContent = c || '透明';
+}
+
+/* ------------------------------------------------------------------ 导出 */
+const outName = (name, scale) => name.replace(/\.(png|jpe?g|webp|gif|bmp)$/i, '') + (scale === 1 ? '' : '@' + scale + 'x') + '.png';
+
+function download(href, filename) {
+  const a = document.createElement('a');
+  a.href = href; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function exportPNG(scale = 1) {
+  const doc = cur(); if (!doc) return;
+  let cv = doc.cv;
+  if (scale !== 1) {
+    cv = document.createElement('canvas');
+    cv.width = doc.w * scale; cv.height = doc.h * scale;
+    const c = cv.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.drawImage(doc.cv, 0, 0, cv.width, cv.height);
+  }
+  download(cv.toDataURL('image/png'), outName(doc.name, scale));
+}
+
+function buildDiff(doc) {
+  const rows = [], d = doc.data, o = doc.orig, W = doc.w;
+  let changed = 0;
+  for (let y = 0; y < doc.h; y++) {
+    const r = [];
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (d[i] !== o[i] || d[i + 1] !== o[i + 1] || d[i + 2] !== o[i + 2] || d[i + 3] !== o[i + 3]) {
+        r.push([x, d[i + 3] < 8 ? null : hex(d[i], d[i + 1], d[i + 2])]);
+        changed++;
+      }
+    }
+    if (r.length) rows.push([y, r]);
+  }
+  return { name: doc.name, width: doc.w, height: doc.h, changed, rows };
+}
+
+function exportDiffJSON() {
+  const doc = cur(); if (!doc) return;
+  const data = Object.assign({
+    note: '每行 [y, [[x, "#rrggbb" | null=透明], ...]]，按坐标写回即可',
+  }, buildDiff(doc));
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  download(url, doc.name.replace(/\.[^.]+$/, '') + '.diff.json');
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function exportAll() {
+  const dirty = S.docs.filter(d => d.dirty);
+  if (!dirty.length) { alert('还没有改动过的图片。'); return; }
+  dirty.forEach((doc, i) => setTimeout(() => download(doc.cv.toDataURL('image/png'), outName(doc.name, 1)), i * 350));
+}
+
+function revertDoc() {
+  const doc = cur(); if (!doc || !doc.dirty) return;
+  if (!confirm('放弃对「' + doc.name + '」的所有改动？')) return;
+  doc.data.set(doc.orig);
+  flushRect(doc, 0, 0, doc.w, doc.h);
+  doc.undo.length = doc.redo.length = 0;
+  doc.dirty = false; doc.diffCache = null;
+  doc.thumbSrc = makeThumb(doc);
+  renderStrip(); syncPalette(); draw(); updateStatus();
+}
+
+/* ------------------------------------------------------------------ 绑定 */
+$('#btnOpen').onclick = () => $('#file').click();
+$('#btnOpenDir').onclick = () => $('#fileDir').click();
+$('#file').onchange = e => { readFiles(e.target.files); e.target.value = ''; };
+$('#fileDir').onchange = e => { readFiles(e.target.files); e.target.value = ''; };
+
+const TOOL_CURSOR = { pencil: 'crosshair', eraser: 'cell', fill: 'copy', picker: 'copy' };
+function selectTool(name) {
+  S.tool = name;
+  $$('.tool').forEach(t => t.classList.toggle('on', t.dataset.tool === name));
+  view.style.cursor = TOOL_CURSOR[name] || 'crosshair';
+}
+$$('.tool').forEach(el => { el.onclick = () => selectTool(el.dataset.tool); });
+
+$('#brush').oninput = e => { S.brush = +e.target.value; $('#brushVal').textContent = S.brush; };
+$('#color').oninput = e => setColor(e.target.value, 'main');
+$('#colorAlt').oninput = e => setColor(e.target.value, 'alt');
+$('#grid').onchange = e => { S.grid = e.target.checked; draw(); };
+$('#onlyPal').onchange = e => {
+  S.onlyPal = e.target.checked;
+  const doc = cur();
+  if (S.onlyPal && doc) setColor(nearestPaletteColor(doc, S.color), 'main');
+};
+
+$('#btnFit').onclick = fitView;
+$('#btn1x').onclick = oneToOne;
+$('#btnZoomIn').onclick = () => zoomAt(1.3);
+$('#btnZoomOut').onclick = () => zoomAt(1 / 1.3);
+$('#btnUndo').onclick = doUndo;
+$('#btnRedo').onclick = doRedo;
+$('#btnSave').onclick = () => exportPNG(1);
+$('#btnSave2').onclick = () => exportPNG(2);
+$('#btnSave4').onclick = () => exportPNG(4);
+$('#btnSaveAll').onclick = exportAll;
+$('#btnDiff').onclick = exportDiffJSON;
+$('#btnRevert').onclick = revertDoc;
+
+$$('#segCompare button').forEach(b => {
+  b.onclick = () => {
+    S.compare = b.dataset.mode;
+    $$('#segCompare button').forEach(x => x.classList.toggle('on', x === b));
+    draw();
+  };
+});
+
+/* 拖放 */
+const drop = $('#drop');
+let dragDepth = 0;
+['dragenter', 'dragover'].forEach(t => window.addEventListener(t, e => {
+  if (!e.dataTransfer) return;
+  e.preventDefault();
+  if (t === 'dragenter') dragDepth++;
+  drop.classList.add('on');
+}));
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove('on'); } });
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; drop.classList.remove('on');
+  if (e.dataTransfer) readFiles(e.dataTransfer.files);
+});
+
+/* 粘贴 */
+window.addEventListener('paste', e => {
+  const items = (e.clipboardData || {}).items || [];
+  const files = [];
+  for (const it of items) if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
+  if (files.length) { e.preventDefault(); readFiles(files); }
+});
+
+/* 快捷键 */
+window.addEventListener('keydown', e => {
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  if (e.code === 'Space' && !inField) { S.spaceDown = true; view.classList.add('pan'); e.preventDefault(); }
+
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+    if (k === 'y') { e.preventDefault(); doRedo(); }
+    if (k === 's') { e.preventDefault(); exportPNG(1); }
+    return;
+  }
+  if (inField) return;
+  if (k === 'b') selectTool('pencil');
+  if (k === 'e') selectTool('eraser');
+  if (k === 'g') selectTool('fill');
+  if (k === 'i') selectTool('picker');
+  if (k === '[') { S.brush = clamp(S.brush - 1, 1, 16); $('#brush').value = S.brush; $('#brushVal').textContent = S.brush; }
+  if (k === ']') { S.brush = clamp(S.brush + 1, 1, 16); $('#brush').value = S.brush; $('#brushVal').textContent = S.brush; }
+  if (k === 'c') {
+    const order = ['edit', 'orig', 'diff'];
+    const next = order[(order.indexOf(S.compare) + 1) % 3];
+    $$('#segCompare button').forEach(b => b.classList.toggle('on', b.dataset.mode === next));
+    S.compare = next; draw();
+  }
+  if (k === '0') fitView();
+  if (k === '1') oneToOne();
+  if (k === '+' || k === '=') zoomAt(1.3);
+  if (k === '-') zoomAt(1 / 1.3);
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') { S.spaceDown = false; view.classList.remove('pan'); }
+});
+window.addEventListener('resize', () => draw());
+window.addEventListener('beforeunload', e => {
+  if (S.docs.some(d => d.dirty)) { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* ------------------------------------------------------------------ 启动 */
+draw();
+updateStatus();
+
+/* 自动化测试/脚本调用的小接口 */
+window.ED = {
+  state: S,
+  doc: cur,
+  loadDataURL: (url, name) => new Promise(res => loadSrc(url, name, d => { addDoc(d); res(d); })),
+  readFiles: files => readFiles(files),
+  tool: selectTool,
+  color: c => setColor(c, 'main'),
+  brush: n => { S.brush = n; },
+  paint(x, y) {
+    const doc = cur(); if (!doc) return;
+    beginStroke(doc);
+    stamp(doc, x, y, brushRGBA());
+    endStroke(doc);
+  },
+  fill(x, y) {
+    const doc = cur(); if (!doc) return;
+    beginStroke(doc);
+    floodFill(doc, x, y, brushRGBA());
+    endStroke(doc);
+  },
+  undo: doUndo, redo: doRedo,
+  changes: () => { const d = cur(); return d ? countChanges(d) : -1; },
+  diff: () => { const d = cur(); return d ? JSON.parse(JSON.stringify(buildDiff(d))) : null; },
+  png: () => { const d = cur(); return d ? d.cv.toDataURL('image/png') : null; },
+  zoom: z => { S.zoom = z; draw(); updateStatus(); },
+  fit: fitView,
+};
+</script>
+</body>
+</html>
