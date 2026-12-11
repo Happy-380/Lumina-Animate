@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumina · pixel OC</title>
+<!--
+  task-3 · 逐像素立绘 + 会动 + 会看人
+  ---------------------------------------------------------------
+  * 两张立绘是内联 <svg>：每个调色板颜色一条 <path>，
+    path 由合并后的矩形命令组成（M x y h w v h z），数据来自 data/*.json。
+  * 每个角色内部被拆成 5 个可独立变换的组（tools/build_site.py）：
+        g[data-part=base]    身体 / 头发 / 衣服（手臂已挖走；眼睛底下垫了眼睑皮肤）
+        g[data-part=leg-l/r] 左右腿   —— 绕大腿根摆动 = 走路
+        g[data-part=arm-l/r] 左右袖+手 —— 绕肩点旋转（缝线以上留在 base 当肩片）
+        g[data-part=arm-back] 袖内侧静态衬片 —— 走路时填缝，大幅动作时 CSS 隐藏
+        g[data-part=strand]  压在袖子前的侧发（只有少女右侧；画在手臂之后，不跟手转）
+        g[data-part=eye-l/r] 左右眼   —— 纵向压扁 = 眨眼
+  * 图层（从后到前）：
+        layer--sky    背景层（可设成透明）
+        layer--back   远景：云 / 角色柔光
+        layer--floor  地面
+        layer--chars  角色层：左「粉」/ 右「蓝」
+        layer--front  前景：暗角
+  * 页面没有任何界面控件；动作由 js/app.js 按固定时间线自动播放。
+  * 点击：命中测试走 SVG 图形本身（elementFromPoint -> svg.sprite），
+    再用点击处的格子 y 和 svg 上的 data-chin / data-hip 分成 头 / 身 / 腿 三档，
+    地面则派最近的角色走过去；眼睛用 --look-x/--look-y 追着点击方向看。
+-->
+<link rel="stylesheet" href="css/scene.css?v=20261104-arm-split">
+<link rel="stylesheet" href="css/anim.css?v=20261105-arm-v5">
+<link rel="stylesheet" href="css/reactions.css?v=20261105-arm-v5">
+</head>
+<body>
+
+<main class="scene" aria-label="像素场景：左边粉发猫耳少女，右边蓝发猫耳少年">
+
+  <div class="layer layer--sky"></div>
+
+  <div class="layer layer--back">
+    <i class="cloud cloud--1"></i>
+    <i class="cloud cloud--2"></i>
+    <i class="glow glow--girl"></i>
+    <i class="glow glow--boy"></i>
+  </div>
+
+  <div class="layer layer--floor">
+    <i class="floor-line"></i>
+    <i class="floor-grid"></i>
+  </div>
+
+  <div class="layer layer--chars">
+    <figure class="char char--girl" data-char="girl">
+      <div class="body">
+        <!--{{GIRL}}-->
+      </div>
+      <i class="contact"></i>
+      <div class="fx" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="mark" aria-hidden="true"><i></i></div>
+    </figure>
+
+    <figure class="char char--boy" data-char="boy">
+      <div class="body">
+        <!--{{BOY}}-->
+      </div>
+      <i class="contact"></i>
+      <div class="fx" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="mark" aria-hidden="true"><i></i></div>
+    </figure>
+  </div>
+
+  <div class="layer layer--front">
+    <i class="vignette"></i>
+  </div>
+
+</main>
+
+<script src="js/app.js?v=20261105-arm-v5" defer></script>
+
+</body>
+</html>

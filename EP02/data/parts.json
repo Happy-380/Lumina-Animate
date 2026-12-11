@@ -1,0 +1,70 @@
+{
+ "girl": {
+  "name": "girl",
+  "width": 212,
+  "height": 352,
+  "hip": 258,
+  "chin": 143,
+  "eyes": [
+   [
+    65,
+    88,
+    94,
+    110
+   ],
+   [
+    116,
+    88,
+    145,
+    110
+   ]
+  ],
+  "skin": "#ffffff",
+  "rects": {
+   "base": 11491,
+   "leg--l": 634,
+   "leg--r": 639,
+   "eye--l": 256,
+   "eye--r": 246
+  },
+  "arm_rects": {
+   "arm-l": 641,
+   "arm-r": 730
+  },
+  "strand_rects": 629
+ },
+ "boy": {
+  "name": "boy",
+  "width": 130,
+  "height": 352,
+  "hip": 238,
+  "chin": 130,
+  "eyes": [
+   [
+    32,
+    70,
+    57,
+    94
+   ],
+   [
+    75,
+    70,
+    100,
+    94
+   ]
+  ],
+  "skin": "#fffff5",
+  "rects": {
+   "base": 4576,
+   "leg--l": 847,
+   "leg--r": 833,
+   "eye--l": 246,
+   "eye--r": 230
+  },
+  "arm_rects": {
+   "arm-l": 592,
+   "arm-r": 494
+  },
+  "strand_rects": 0
+ }
+}

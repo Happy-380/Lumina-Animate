@@ -1,0 +1,270 @@
+/* ============================================================
+   task-2 · anim.css
+   所有动作都用 CSS 的独立变换属性（translate / rotate / scale），
+   这样同一个元素上可以叠加互不打架的动画：
+       .char           位移（走路时横移，--dx 由 director.js 设置）
+       .char .body     呼吸 / 走路的上下颠（translate）
+       .char .sprite   鞠躬（rotate）
+       .part--leg      迈步（rotate）
+       .part--eye      眨眼（scaleY）
+       .char .fx i     爱心（translate + opacity + scale）
+   ============================================================ */
+
+:root {
+  --blink-girl: 5.4s;
+  --blink-boy: 6.3s;
+  --step: .46s;          /* 一条腿迈一步的时间 */
+  --greet: 2.4s;         /* 问好总时长（和 director.js 保持一致） */
+}
+
+/* ---------------------------------------------------------- 关键帧 */
+
+/* 眨眼：闭眼时间约 0.2s，用 steps 让它是"啪"一下的，不是慢慢合上 */
+@keyframes blink {
+  0%, 90%    { scale: 1 1; }
+  92%, 94.5% { scale: 1 .07; }
+  97%, 100%  { scale: 1 1; }
+}
+
+/* 呼吸：整身 1 个像素格的起伏 */
+@keyframes breathe {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -2px; }
+}
+
+/* 走路时的上下颠：一个完整循环（两步）一高一低，
+   落脚最低、过腿最高 —— 之前用 --step 做周期は一拍一颠，像蹦不像走 */
+@keyframes walk-bob {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -5px; }
+}
+
+/* 迈步：绕大腿根前后摆 */
+@keyframes step-l {
+  from { rotate: 8deg;  translate: -1px 0; }
+  to   { rotate: -8deg; translate: 1px 0; }
+}
+@keyframes step-r {
+  from { rotate: -8deg; translate: 1px 0; }
+  to   { rotate: 8deg;  translate: -1px 0; }
+}
+
+/* 走路时身体轻轻左右晃 */
+@keyframes walk-sway {
+  from { rotate: -1.1deg; }
+  to   { rotate: 1.1deg; }
+}
+
+/* 问好：两次鞠躬 */
+@keyframes bow {
+  0%        { rotate: 0deg; }
+  18%       { rotate: 10deg; }
+  38%       { rotate: 2deg; }
+  56%       { rotate: 10deg; }
+  76%, 100% { rotate: 0deg; }
+}
+
+/* 男孩蹦一下（问好时用） */
+@keyframes hop {
+  0%        { translate: 0 0; }
+  16%       { translate: 0 -6px; }
+  34%       { translate: 0 -26px; }
+  50%       { translate: 0 0; }
+  66%       { translate: 0 -13px; }
+  80%, 100% { translate: 0 0; }
+}
+
+/* 爱心：往上飘、放大、淡出 */
+@keyframes heart-up {
+  0%   { opacity: 0; translate: 0 6px;  scale: .5; }
+  18%  { opacity: 1; translate: 0 0;    scale: 1; }
+  100% { opacity: 0; translate: 0 -52px; scale: 1.1; }
+}
+
+/* ---------------------------------------------------------- 手臂 */
+/* 手臂是独立的一组，轴在肩膀。用 view-box + 格坐标：轴点跟着角色自己的
+   viewBox 走，不会被手臂 bbox 的大小/位置影响（切分改了 bbox 也不会跑偏）。
+   左臂正角=外展；四个轴点由 tools/build_site.py 的袖子边界量出来。 */
+.part--arm {
+  transform-box: view-box;
+  will-change: rotate;
+}
+.arm--l { animation: arm-idle-l 4.6s ease-in-out infinite; }
+.arm--r { animation: arm-idle-r 4.6s ease-in-out infinite; }
+.char--girl .arm--l { transform-origin: 86px 165px; }  /* 肩缝内端（保证抬手不出 viewBox） */
+.char--girl .arm--r { transform-origin: 164px 159px; }
+.char--boy  .arm--l { transform-origin: 35px 153px; }
+.char--boy  .arm--r { transform-origin: 95px 153px; }
+
+/* 袖身内侧的静态衬片：走路/静息时填住袖子和躯干之间的缝；
+   问好/摸头/吓一跳这类大幅动作把它关掉，免得变成"第二条袖子"。 */
+.part--arm-back { pointer-events: none; transition: opacity .12s ease-out; }
+.char.is-greeting .part--arm-back { opacity: 0; }
+
+/* 静息：手臂跟着呼吸轻轻外张 1.6°，几乎看不出来，但整身不再是"死"的 */
+@keyframes arm-idle-l {
+  0%, 100% { rotate: 0deg; }
+  50%      { rotate: 1.6deg; }
+}
+@keyframes arm-idle-r {
+  0%, 100% { rotate: 0deg; }
+  50%      { rotate: -1.6deg; }
+}
+
+/* 走路：和同侧腿反相，幅度小一点才自然 */
+@keyframes arm-swing-l {
+  from { rotate: -7deg; }
+  to   { rotate: 6deg; }
+}
+@keyframes arm-swing-r {
+  from { rotate: 7deg; }
+  to   { rotate: -6deg; }
+}
+
+/* 挥手：先向下一沉（预备）→ 抬到肩高 → 来回摆三次 → 收回。
+   幅度上限由"袖子会不会挡脸 / 会不会把头发露成第二条胳膊"决定：
+   少女肩膀低、头发又厚，抬过 55° 以后袖子和侧发在剪影上分不清，所以停在 52°。 */
+@keyframes wave-l {
+  0%   { rotate: 0deg; }
+  9%   { rotate: -6deg; }
+  26%  { rotate: 52deg; }
+  38%  { rotate: 42deg; }
+  50%  { rotate: 52deg; }
+  62%  { rotate: 42deg; }
+  74%  { rotate: 60deg; }
+  100% { rotate: 0deg; }
+}
+@keyframes wave-r {
+  0%   { rotate: 0deg; }
+  9%   { rotate: 6deg; }
+  26%  { rotate: -52deg; }
+  38%  { rotate: -42deg; }
+  50%  { rotate: -52deg; }
+  62%  { rotate: -42deg; }
+  74%  { rotate: -60deg; }
+  100% { rotate: 0deg; }
+}
+
+/* 双手举起（少年问好时蹦一下用） */
+@keyframes arms-up-l {
+  0%   { rotate: 0deg; }
+  20%  { rotate: 118deg; }
+  40%  { rotate: 126deg; }
+  62%  { rotate: 118deg; }
+  80%  { rotate: 122deg; }
+  100% { rotate: 0deg; }
+}
+@keyframes arms-up-r {
+  0%   { rotate: 0deg; }
+  20%  { rotate: -118deg; }
+  40%  { rotate: -126deg; }
+  62%  { rotate: -118deg; }
+  80%  { rotate: -122deg; }
+  100% { rotate: 0deg; }
+}
+
+/* 问好时的轻微侧倾（替代原来的鞠躬，避免和招手打架） */
+@keyframes greet-tilt {
+  0%   { rotate: 0deg; }
+  26%  { rotate: -3deg; }
+  64%  { rotate: -2deg; }
+  100% { rotate: 0deg; }
+}
+
+/* ---------------------------------------------------------- 眼睛 */
+.part--eye {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  will-change: scale;
+}
+.char--girl .part--eye { animation: blink var(--blink-girl) steps(1, end) infinite; }
+.char--boy  .part--eye { animation: blink var(--blink-boy)  steps(1, end) infinite 2.1s; }
+
+/* ---------------------------------------------------------- 腿 */
+.part--leg {
+  transform-box: fill-box;
+  transform-origin: 50% 2%;
+  will-change: rotate;
+}
+
+/* ---------------------------------------------------- 身体 / 姿态 */
+.body {
+  transform-origin: 50% 100%;
+  animation: breathe 4.6s ease-in-out infinite;
+  will-change: translate;
+}
+
+.char.is-walking .body {
+  animation:
+    walk-bob calc(var(--step) * 2) ease-in-out infinite,
+    walk-sway calc(var(--step) * 2) ease-in-out infinite alternate;
+}
+.char.is-walking .leg--l { animation: step-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .leg--r { animation: step-r var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--l { animation: arm-swing-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--r { animation: arm-swing-r var(--step) ease-in-out infinite alternate; }
+/* 手臂比腿慢半拍（overlapping action），不然像机器人 */
+.char.is-walking .arm--l,
+.char.is-walking .arm--r { animation-delay: calc(var(--step) * -.18); }
+
+/* 问好：少女抬左手挥两下；少年双手举起 + 蹦 */
+.char--girl.is-greeting .arm--l { animation: wave-l var(--greet) cubic-bezier(.3, .1, .2, 1); }
+.char--girl.is-greeting .sprite { animation: greet-tilt var(--greet) ease-in-out; }
+.char--boy.is-greeting .arm--l { animation: arms-up-l var(--greet) cubic-bezier(.2, .9, .3, 1); }
+.char--boy.is-greeting .arm--r { animation: arms-up-r var(--greet) cubic-bezier(.2, .9, .3, 1); animation-delay: .06s; }
+.char--boy.is-greeting .body { animation: hop var(--greet) cubic-bezier(.3, .1, .3, 1); }
+
+/* 走路时脚下的阴影跟着"轻"一点 */
+.char.is-walking .contact { opacity: .72; }
+
+/* ---------------------------------------------------------- 爱心 */
+.fx {
+  position: absolute;
+  left: 50%;
+  top: -6%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.fx i {
+  position: absolute;
+  display: block;
+  width: 1em;
+  height: 1em;
+  font-size: 3px;
+  opacity: 0;
+  /* 7 x 6 的像素爱心（深粉 + 高光，在粉发上也看得清） */
+  box-shadow:
+    1em 0 #e8357c, 2em 0 #ffe0ee, 4em 0 #e8357c, 5em 0 #e8357c,
+    0 1em #e8357c, 1em 1em #ffe0ee, 2em 1em #ff8dbc, 3em 1em #e8357c, 4em 1em #e8357c, 5em 1em #e8357c, 6em 1em #e8357c,
+    0 2em #e8357c, 1em 2em #e8357c, 2em 2em #e8357c, 3em 2em #e8357c, 4em 2em #e8357c, 5em 2em #e8357c, 6em 2em #e8357c,
+    1em 3em #e8357c, 2em 3em #e8357c, 3em 3em #e8357c, 4em 3em #e8357c, 5em 3em #e8357c,
+    2em 4em #e8357c, 3em 4em #e8357c, 4em 4em #e8357c,
+    3em 5em #e8357c;
+}
+.char--boy .fx i {
+  box-shadow:
+    1em 0 #1f7fd4, 2em 0 #dcf1ff, 4em 0 #1f7fd4, 5em 0 #1f7fd4,
+    0 1em #1f7fd4, 1em 1em #dcf1ff, 2em 1em #6cbdf0, 3em 1em #1f7fd4, 4em 1em #1f7fd4, 5em 1em #1f7fd4, 6em 1em #1f7fd4,
+    0 2em #1f7fd4, 1em 2em #1f7fd4, 2em 2em #1f7fd4, 3em 2em #1f7fd4, 4em 2em #1f7fd4, 5em 2em #1f7fd4, 6em 2em #1f7fd4,
+    1em 3em #1f7fd4, 2em 3em #1f7fd4, 3em 3em #1f7fd4, 4em 3em #1f7fd4, 5em 3em #1f7fd4,
+    2em 4em #1f7fd4, 3em 4em #1f7fd4, 4em 4em #1f7fd4,
+    3em 5em #1f7fd4;
+}
+.fx i:nth-child(1) { left: -30px; top: 0; font-size: 4px; }
+.fx i:nth-child(2) { left: 6px;   top: -4px; font-size: 3px; }
+.fx i:nth-child(3) { left: -6px;  top: 14px; font-size: 5px; }
+
+.char.is-greeting .fx i { animation: heart-up 1.9s ease-out forwards; }
+.char.is-greeting .fx i:nth-child(2) { animation-delay: .55s; }
+.char.is-greeting .fx i:nth-child(3) { animation-delay: 1.05s; }
+
+/* 无障碍：要点减少动效的用户，只保留呼吸 */
+@media (prefers-reduced-motion: reduce) {
+  .char .body { animation: none !important; }
+  .part--arm { animation: none !important; }
+  .part--eye { animation: none !important; }
+  .part--leg { animation: none !important; }
+  .char.is-greeting .sprite { animation: none !important; }
+  .char .fx i { animation: none !important; }
+}
