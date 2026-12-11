@@ -1,0 +1,182 @@
+/* ============================================================
+   task-1 · scene.css
+   只有场景：天空 / 云 / 地面 / 两个角色 / 暗角。没有标题、按钮、标签。
+   角色本体是内联 <svg>（见 index.html），这里只负责图层、位置与尺寸。
+   ============================================================ */
+
+:root {
+  --cell: 2px;                         /* 1 个"像素格"的边长：改这里即可整体缩放 */
+  --sprite-h: calc(352 * var(--cell)); /* 两张立绘都是 352 格高 */
+  --ink: #563a4b;
+  --pink: #f0a2bd;
+  --blue: #79c4ec;
+  --line: #e9d3e0;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #fdf4f9;
+}
+
+body {
+  font-family: "Courier New", ui-monospace, monospace;
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------- 场景舞台 */
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background: #fdf4f9;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ============================================================ 背景层 */
+/* 想换成透明背景：删掉下面这个 background 即可 */
+.layer--sky {
+  background:
+    radial-gradient(60% 44% at 50% 2%, #fffafc 0%, rgba(255, 250, 252, 0) 74%),
+    linear-gradient(#fceff6 0%, #fbe6f1 40%, #f3e9f8 62%, #e6f3fd 100%);
+}
+
+/* 像素太阳：一圈同心方块（8px 一格） */
+.layer--sky::before {
+  content: "";
+  position: absolute;
+  left: 60%;
+  top: 8%;
+  width: 1em;
+  height: 1em;
+  font-size: 11px;
+  opacity: .8;
+  box-shadow:
+     3em 0 0 #fff7e6,  4em 0 0 #fff3d8,
+     2em 1em 0 #fff9ee, 3em 1em 0 #fffdf6, 4em 1em 0 #fffdf6, 5em 1em 0 #fff3d8,
+     1em 2em 0 #fffbef, 2em 2em 0 #fffdf6, 3em 2em 0 #fffdf6, 4em 2em 0 #fffdf6, 5em 2em 0 #fffbef, 6em 2em 0 #fff1d4,
+     2em 3em 0 #fff9ee, 3em 3em 0 #fffdf6, 4em 3em 0 #fffdf6, 5em 3em 0 #fff3d8,
+     3em 4em 0 #fff7e6,  4em 4em 0 #fff3d8;
+}
+
+/* ============================================================ 远景层 */
+.cloud {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  font-size: 10px;
+  opacity: .75;
+  box-shadow:
+    2em 0 0 #ffffff, 3em 0 0 #ffffff,
+    1em 1em 0 #ffffff, 2em 1em 0 #ffffff, 3em 1em 0 #ffffff, 4em 1em 0 #ffffff,
+    0 2em 0 #ffffff, 1em 2em 0 #ffffff, 2em 2em 0 #ffffff, 3em 2em 0 #ffffff,
+    4em 2em 0 #ffffff, 5em 2em 0 #ffffff,
+    1em 3em 0 #fdf3f9, 2em 3em 0 #fdf3f9, 3em 3em 0 #fdf3f9, 4em 3em 0 #fdf3f9;
+}
+.cloud--1 { left: 8%;  top: 14%; font-size: 12px; }
+.cloud--2 { left: 76%; top: 26%; font-size: 9px; opacity: .5; }
+
+/* 角色身后的柔光，把两个人从背景里托出来 */
+.glow {
+  position: absolute;
+  bottom: 6%;
+  width: 46%;
+  height: 68%;
+  border-radius: 50%;
+  filter: blur(30px);
+  opacity: .42;
+}
+.glow--girl { left: 6%;  background: radial-gradient(circle, #ffd8e7 0%, rgba(255, 216, 231, 0) 70%); }
+.glow--boy  { right: 6%; background: radial-gradient(circle, #d6eefc 0%, rgba(214, 238, 252, 0) 70%); }
+
+/* ============================================================ 地面层 */
+.layer--floor {
+  top: auto;
+  height: 34%;
+  background: linear-gradient(#f3e3ec 0%, #fbf2f7 14%, #fefafc 100%);
+  box-shadow: 0 -1px 0 rgba(214, 176, 198, .35) inset;
+}
+.floor-line {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  background: linear-gradient(90deg,
+    rgba(240, 162, 189, .5) 0%, rgba(240, 162, 189, .14) 34%,
+    rgba(121, 196, 236, .14) 66%, rgba(121, 196, 236, .5) 100%);
+}
+.floor-grid {
+  position: absolute;
+  inset: 3px 0 0;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(174, 133, 158, .14) 0 1px, rgba(0, 0, 0, 0) 1px 56px),
+    repeating-linear-gradient(0deg,  rgba(174, 133, 158, .09) 0 1px, rgba(0, 0, 0, 0) 1px 56px);
+  -webkit-mask-image: linear-gradient(rgba(0, 0, 0, .9), rgba(0, 0, 0, 0) 82%);
+          mask-image: linear-gradient(rgba(0, 0, 0, .9), rgba(0, 0, 0, 0) 82%);
+}
+
+/* ============================================================ 角色层 */
+/* 超宽屏时把两人收在一个居中的「舞台箱」里，避免被拉到屏幕两头 */
+.layer--chars {
+  left: 50%;
+  width: min(1180px, 100%);
+  transform: translateX(-50%);
+}
+
+.char {
+  position: absolute;
+  bottom: 9%;
+  margin: 0;
+}
+.char--girl { left: 36%; transform: translateX(-50%); }
+.char--boy  { left: 64%; transform: translateX(-50%); }
+
+.sprite {
+  display: block;
+  height: var(--sprite-h);
+  width: auto;
+  overflow: visible;
+  /* 边缘柔化一点点，缩放到非整数倍时不扎眼 */
+  filter: drop-shadow(0 6px 0 rgba(122, 74, 100, .06));
+}
+
+/* 脚下的接触阴影 */
+.contact {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 74%;
+  height: 22px;
+  transform: translateX(-50%);
+  height: 26px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(120, 70, 100, .34) 0%, rgba(120, 70, 100, .12) 46%, rgba(120, 70, 100, 0) 74%);
+}
+
+/* ============================================================ 前景层 */
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 92% at 50% 44%,
+    rgba(255, 255, 255, 0) 54%, rgba(120, 70, 100, .12) 100%);
+  mix-blend-mode: multiply;
+}
+
+/* -------------------------------------------------------------- 小屏适配 */
+@media (max-height: 840px) { :root { --cell: 1.5px; } }
+@media (max-height: 660px) { :root { --cell: 1.25px; } }
+@media (max-width: 700px) {
+  :root { --cell: 1.2px; }
+  .char--girl { left: 31%; }
+  .char--boy  { left: 69%; }
+  .glow { width: 58%; }
+}
