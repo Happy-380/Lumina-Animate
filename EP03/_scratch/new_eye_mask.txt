@@ -1,0 +1,35 @@
+def eye_mask(rows, lum, sat, box):
+    """眼睛的**轮廓**（不是长方形盒子）：睫毛线 + 虹膜 + 眼白。
+
+    盒子里还有刘海 —— 那部分是头发，不能跟着眼睛转/眨眼，所以要按轮廓切。
+
+    2026-12-14 反馈①：旧的种子阈值是 `lum < 168`，暗粉 / 暗蓝的刘海（少女的
+    #b55e76 亮度 123、少年的 #557fa7 亮度 121）也算种子，闭运算 + 膨胀 2 格以后
+    整缕头发都被卷进眼睛组 —— 一眨眼就把头发压扁，“眼睛动画带走了周边像素”。
+    现在按颜色把眼睛和头发彻底分开：
+        ① 种子只收睫毛线 + 虹膜：`lum < 110`（两只角色的头发都在 120 以上）；
+        ② 只留最大的那一块（头发是细线，会被拆成小块丢掉）；
+        ③ 补洞（眼白 / 高光 / 粉色虹膜），只向外长 1 格；
+        ④ 向外长出来的那一圈里不收「亮且带色」的像素（= 头发）。
+    眼睛组从此只有眼睛，头发留给 base —— 眨眼 / 眯眼 / 视线怎么动都不碰头发。
+    """
+    g = np.asarray(rows)
+    H, W = g.shape
+    x0, y0, x1, y1 = box
+    sub = g[y0:y1, x0:x1]
+    idx = np.maximum(sub, 0)
+    l = np.where(sub >= 0, lum[idx], 999.0)
+    s_ = np.where(sub >= 0, sat[idx], 0.0)
+    hair = (l > 110) & (s_ > 0.33)          # 头发比睫毛亮且更艳（皮肤几乎不带色）
+    seed = (sub >= 0) & (l < 110) & ~hair
+    if not seed.any():
+        return np.zeros((H, W), bool)
+    lab, n = ndimage.label(seed, np.ones((3, 3)))
+    if n > 1:
+        sizes = ndimage.sum(seed, lab, np.arange(1, n + 1))
+        seed = lab == (1 + int(np.argmax(sizes)))
+    m = ndimage.binary_fill_holes(seed)
+    m = ndimage.binary_dilation(m, np.ones((3, 3)), iterations=1) & (~hair | m)
+    out = np.zeros((H, W), bool)
+    out[y0:y1, x0:x1] = m
+    return out

@@ -1,0 +1,11 @@
+/* task-4 · deformer mesh: debug wireframe (press M, or open ?mesh=1) */
+.sprite .deform-cell {
+  vector-effect: non-scaling-stroke;
+  pointer-events: visiblePainted;
+}
+.sprite.mesh-on .deform-cell {
+  stroke: #00e6ff;
+  stroke-width: .35;
+  stroke-opacity: .9;
+  fill-opacity: .45;
+}

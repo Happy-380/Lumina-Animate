@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumina · pixel OC</title>
+<!--
+  task-3 · 逐像素立绘 + 会动 + 会看人
+  ---------------------------------------------------------------
+  * 两张立绘是内联 <svg>：每个调色板颜色一条 <path>，
+    path 由合并后的矩形命令组成（M x y h w v h z），数据来自 data/*.json。
+  * 每个角色内部被拆成 13 个可独立变换的组（tools/build_site.py）：
+  *   task-5 起每条肢体再分两段，下半段嵌在上半段里：
+        g[data-part=base]    身体 / 头发 / 衣服（手臂已挖走；眼睛底下垫了眼睑皮肤）
+        g[data-part=arm-up-l/r] 上臂 —— 绕肩点旋转（缝线以上留在 base 当肩片）
+        g[data-part=arm-lo-l/r] 下臂+手 —— 嵌在上臂里，绕肘（行内 transform-origin）
+        g[data-part=leg-up-l/r] 大腿 —— 绕大腿根摆
+        g[data-part=leg-lo-l/r] 小腿+脚 —— 嵌在大腿里，绕膝
+        g[data-part=arm-back] 袖内侧静态衬片 —— 走路时填缝，大幅动作时 CSS 隐藏
+        g[data-part=strand]  压在袖子前的侧发（只有少女右侧；画在手臂之后，不跟手转）
+        g[data-part=eye-l/r] 左右眼   —— 纵向压扁 = 眨眼
+  * 图层（从后到前）：
+        layer--sky    背景层（可设成透明）
+        layer--back   远景：云 / 角色柔光
+        layer--floor  地面
+        layer--chars  角色层：左「粉」/ 右「蓝」
+        layer--front  前景：暗角
+  * 页面没有任何界面控件；动作由 js/app.js 按固定时间线自动播放。
+  * 点击：命中测试走 SVG 图形本身（elementFromPoint -> svg.sprite），
+    再用点击处的格子 y 和 svg 上的 data-chin / data-hip 分成 头 / 身 / 腿 三档，
+    地面则派最近的角色走过去；眼睛用 --look-x/--look-y 追着点击方向看。
+-->
+<link rel="stylesheet" href="css/scene.css?v=20261104-arm-split">
+<link rel="stylesheet" href="css/anim.css?v=20261105-arm-v5">
+<link rel="stylesheet" href="css/reactions.css?v=20261105-arm-v5">
+  <link rel="stylesheet" href="css/deform.css?v=20261115-shoulder">
+  <link rel="stylesheet" href="css/face.css?v=20261202-task6">
+  <link rel="stylesheet" href="css/panel.css?v=20261202-task6">
+</head>
+<body>
+
+<main class="scene" aria-label="像素场景：左边粉发猫耳少女，右边蓝发猫耳少年">
+
+  <div class="layer layer--sky"></div>
+
+  <div class="layer layer--back">
+    <i class="cloud cloud--1"></i>
+    <i class="cloud cloud--2"></i>
+    <i class="glow glow--girl"></i>
+    <i class="glow glow--boy"></i>
+  </div>
+
+  <div class="layer layer--floor">
+    <i class="floor-line"></i>
+    <i class="floor-grid"></i>
+  </div>
+
+  <div class="layer layer--chars">
+    <figure class="char char--girl" data-char="girl" data-expr="">
+      <div class="body">
+        <!--{{GIRL}}-->
+      </div>
+      <i class="contact"></i>
+      <div class="fx" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="mark" aria-hidden="true"><i></i></div>
+    </figure>
+
+    <figure class="char char--boy" data-char="boy" data-expr="">
+      <div class="body">
+        <!--{{BOY}}-->
+      </div>
+      <i class="contact"></i>
+      <div class="fx" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="mark" aria-hidden="true"><i></i></div>
+    </figure>
+  </div>
+
+  <div class="layer layer--front">
+    <i class="vignette"></i>
+  </div>
+
+</main>
+
+<section class="panel" id="panel" aria-label="控制面板">
+  <header class="panel__head">
+    <span class="panel__title">控制面板</span>
+    <span class="panel__hint">H 收起 · R 骨架</span>
+    <button class="panel__x" id="panel-hide" aria-label="收起面板">×</button>
+  </header>
+
+  <div class="panel__row">
+    <span class="panel__label">对象</span>
+    <div class="chips" id="panel-target">
+      <button class="chip is-on" data-target="girl">少女</button>
+      <button class="chip" data-target="boy">少年</button>
+      <button class="chip" data-target="both">两个</button>
+    </div>
+  </div>
+
+  <div class="panel__row">
+    <span class="panel__label">动作</span>
+    <div class="chips" id="panel-acts">
+      <button class="chip" data-act="idle">静止</button>
+      <button class="chip" data-act="walk">走一走</button>
+      <button class="chip" data-act="greet">打个招呼</button>
+      <button class="chip" data-act="pat">摸头</button>
+      <button class="chip" data-act="shy">害羞</button>
+      <button class="chip" data-act="startled">吓一跳</button>
+      <button class="chip" data-act="tickle">挠痒</button>
+      <button class="chip" data-act="bow">鞠躬</button>
+      <button class="chip" data-act="hop">蹦一下</button>
+      <button class="chip" data-act="yawn">打哈欠</button>
+      <button class="chip" data-act="nod">点头</button>
+      <button class="chip" data-act="shake">摇头</button>
+      <button class="chip" data-act="tilt">歪头</button>
+      <button class="chip" data-act="ear">抖耳</button>
+      <button class="chip" data-act="look">扫一眼</button>
+    </div>
+  </div>
+
+  <div class="panel__row">
+    <span class="panel__label">表情</span>
+    <div class="chips" id="panel-exprs">
+      <button class="chip is-on" data-expr="">平常</button>
+      <button class="chip" data-expr="joy">开心</button>
+      <button class="chip" data-expr="sad">难过</button>
+      <button class="chip" data-expr="surprise">惊讶</button>
+      <button class="chip" data-expr="angry">生气</button>
+      <button class="chip" data-expr="shy">害羞</button>
+    </div>
+  </div>
+
+  <details class="panel__adv">
+  <summary>高级：手动摆骨（会接管待机动画）</summary>
+  <div class="panel__row panel__row--sliders">
+    <label class="panel__slider">腰
+      <input type="range" data-bone="torso" min="-12" max="12" step="0.5" value="0"></label>
+    <label class="panel__slider">左肩
+      <input type="range" data-bone="arm-up-l" min="-70" max="70" step="1" value="0"></label>
+    <label class="panel__slider">右肩
+      <input type="range" data-bone="arm-up-r" min="-70" max="70" step="1" value="0"></label>
+    <label class="panel__slider">左肘
+      <input type="range" data-bone="arm-lo-l" min="-60" max="60" step="1" value="0"></label>
+    <label class="panel__slider">右肘
+      <input type="range" data-bone="arm-lo-r" min="-60" max="60" step="1" value="0"></label>
+    <label class="panel__slider">左腿
+      <input type="range" data-bone="leg-up-l" min="-30" max="30" step="1" value="0"></label>
+    <label class="panel__slider">右腿
+      <input type="range" data-bone="leg-up-r" min="-30" max="30" step="1" value="0"></label>
+    <label class="panel__slider">左膝
+      <input type="range" data-bone="leg-lo-l" min="-50" max="50" step="1" value="0"></label>
+    <label class="panel__slider">右膝
+      <input type="range" data-bone="leg-lo-r" min="-50" max="50" step="1" value="0"></label>
+  </div>
+  </details>
+
+  <div class="panel__row panel__row--behave">
+    <label class="panel__check"><input type="checkbox" id="panel-follow" checked> 视线跟随</label>
+    <label class="panel__check"><input type="checkbox" id="panel-blink" checked> 眨眼</label>
+  </div>
+  <div class="panel__row panel__row--sliders">
+    <label class="panel__slider">表情
+      <input type="range" id="panel-expr" min="0" max="1" step="0.05" value="1"></label>
+    <label class="panel__slider">动作幅度
+      <input type="range" id="panel-amp" min="0.2" max="1.2" step="0.05" value="0.5"></label>
+  </div>
+  <div class="panel__row panel__row--foot">
+    <label class="panel__check"><input type="checkbox" id="panel-rig"> 显示骨架</label>
+    <button class="chip" id="panel-reset">复位</button>
+  </div>
+</section>
+
+<button class="panel-open" id="panel-open" type="button" aria-label="打开控制面板">面板</button>
+
+<script src="js/deform.js?v=20261115-shoulder" defer></script>
+<script src="js/app.js?v=20261202-task6" defer></script>
+<script src="js/feet.js?v=20261202-task6" defer></script>
+<script src="js/hip.js?v=20261213-hip" defer></script>
+<script src="js/rig.js?v=20261202-task6" defer></script>
+
+</body>
+</html>

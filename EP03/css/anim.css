@@ -1,0 +1,763 @@
+/* ============================================================
+   task-2 · anim.css
+   所有动作都用 CSS 的独立变换属性（translate / rotate / scale），
+   这样同一个元素上可以叠加互不打架的动画：
+       .char           位移（走路时横移，--dx 由 director.js 设置）
+       .char .body     呼吸 / 走路的上下颠（translate）
+       .char .sprite   鞠躬（rotate）
+       .part--leg      迈步（rotate）
+       .part--eye      眨眼（scaleY）
+       .char .fx i     爱心（translate + opacity + scale）
+   ============================================================ */
+
+:root {
+  /* 2026-12-09 反馈：手臂上抬一律不超过 40°（袖子缝在外套上，抬高了会穿帮） */
+  --arm-max: 40deg;
+  --blink-girl: 5.4s;
+  --blink-boy: 6.3s;
+  --step: .46s;          /* 一条腿迈一步的时间 */
+  --greet: 2.4s;         /* 问好总时长（和 director.js 保持一致） */
+}
+
+/* ---------------------------------------------------------- 关键帧 */
+
+/* 眨眼：闭眼时间约 0.2s，用 steps 让它是"啪"一下的，不是慢慢合上 */
+@keyframes blink {
+  0%, 90%    { scale: 1 1; }
+  92%, 94.5% { scale: 1 .07; }
+  97%, 100%  { scale: 1 1; }
+}
+
+/* 呼吸：整身 1 个像素格的起伏 */
+@keyframes breathe {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -2px; }
+}
+
+/* 走路时的上下颠：一个完整循环（两步）一高一低，
+   落脚最低、过腿最高 —— 之前用 --step 做周期は一拍一颠，像蹦不像走 */
+@keyframes walk-bob {
+  /* 2px 就够了：之前 5px，支撑脚会离地，看起来像在飘 */
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -2px; }
+}
+
+/* 迈步：绕大腿根前后摆 */
+@keyframes step-l {
+  from { rotate: calc(8deg * var(--act-amp));  translate: -1px 0; }
+  to   { rotate: calc(-8deg * var(--act-amp)); translate: 1px 0; }
+}
+@keyframes step-r {
+  from { rotate: calc(-8deg * var(--act-amp)); translate: 1px 0; }
+  to   { rotate: calc(8deg * var(--act-amp));  translate: -1px 0; }
+}
+
+/* 走路时身体轻轻左右晃 */
+@keyframes walk-sway {
+  from { rotate: calc(-1.1deg * var(--act-amp)); }
+  to   { rotate: calc(1.1deg * var(--act-amp)); }
+}
+
+/* 问好：两次鞠躬 */
+@keyframes bow {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  18%       { rotate: calc(10deg * var(--act-amp)); }
+  38%       { rotate: calc(2deg * var(--act-amp)); }
+  56%       { rotate: calc(10deg * var(--act-amp)); }
+  76%, 100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 男孩蹦一下（问好时用） */
+@keyframes hop {
+  0%        { translate: 0 0; }
+  16%       { translate: 0 -6px; }
+  34%       { translate: 0 -26px; }
+  50%       { translate: 0 0; }
+  66%       { translate: 0 -13px; }
+  80%, 100% { translate: 0 0; }
+}
+
+/* 爱心：往上飘、放大、淡出 */
+@keyframes heart-up {
+  0%   { opacity: 0; translate: 0 6px;  scale: .5; }
+  18%  { opacity: 1; translate: 0 0;    scale: 1; }
+  100% { opacity: 0; translate: 0 -52px; scale: 1.1; }
+}
+
+/* ---------------------------------------------------------- 手臂 */
+/* 手臂是独立的一组，轴在肩膀。用 view-box + 格坐标：轴点跟着角色自己的
+   viewBox 走，不会被手臂 bbox 的大小/位置影响（切分改了 bbox 也不会跑偏）。
+   左臂正角=外展；四个轴点由 tools/build_site.py 的袖子边界量出来。 */
+/* task-5：手臂分两段。上臂的轴在肩缝（view-box 的绝对坐标，见文件后面的 .arm--l 等规则）；
+   下臂嵌在上臂里，轴是它自己 bbox 的顶边中点，也就是肘。 */
+.part--arm {
+  transform-box: view-box;
+  will-change: rotate;
+}
+/* 下半段的轴由 build_site 写在元素的行内 style 里（肘 / 膝的格子坐标），
+   这里只保证它用 view-box 坐标解释那个原点；fill-box 在嵌套组里不可靠。 */
+.part--arm.part--lo,
+.part--leg.part--lo {
+  transform-box: view-box;
+}
+
+/* 下段只在走路/反应时才转，平时不要为它单独开合成层（帧率实测差 5 fps） */
+.part--arm.part--lo,
+.part--leg.part--lo {
+  will-change: auto;
+}
+/* 2026-12-13 反馈①：**待机只剩呼吸**。手臂的静息微摆（±1.6°）也去掉了，
+   否则“只保留呼吸”做不到。手臂现在完全不动，直到有动作。 */
+.char--girl .arm--l { transform-origin: 86px 165px; }  /* 肩缝内端（保证抬手不出 viewBox） */
+.char--girl .arm--r { transform-origin: 164px 159px; }
+.char--boy  .arm--l { transform-origin: 35px 153px; }
+.char--boy  .arm--r { transform-origin: 95px 153px; }
+
+/* 袖身内侧的静态衬片：走路/静息时填住袖子和躯干之间的缝；
+   问好/摸头/吓一跳这类大幅动作把它关掉，免得变成"第二条袖子"。 */
+.part--arm-back { pointer-events: none; transition: opacity .12s ease-out; }
+.char.is-greeting .part--arm-back { opacity: 0; }
+
+
+/* 走路：和同侧腿反相，幅度小一点才自然 */
+@keyframes arm-swing-l {
+  from { rotate: calc(-7deg * var(--act-amp)); }
+  to   { rotate: calc(6deg * var(--act-amp)); }
+}
+@keyframes arm-swing-r {
+  from { rotate: calc(7deg * var(--act-amp)); }
+  to   { rotate: calc(-6deg * var(--act-amp)); }
+}
+
+/* 挥手：先向下一沉（预备）→ 抬到肩高 → 来回摆三次 → 收回。
+   幅度上限由"袖子会不会挡脸 / 会不会把头发露成第二条胳膊"决定：
+   少女肩膀低、头发又厚，抬过 55° 以后袖子和侧发在剪影上分不清，所以停在 52°。 */
+/* 2026-12-09 反馈：手臂上抬一律 ≤ 40°（这套画的袖子缝在外套上，抬高了会穿帮）。
+   招手改成“小幅摆三下”，不再举到 52–60°。 */
+@keyframes wave-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  9%   { rotate: calc(-4deg * var(--act-amp)); }
+  26%  { rotate: calc(var(--arm-max) * var(--act-amp)); }
+  38%  { rotate: calc((var(--arm-max) - 10deg) * var(--act-amp)); }
+  50%  { rotate: calc(var(--arm-max) * var(--act-amp)); }
+  62%  { rotate: calc((var(--arm-max) - 10deg) * var(--act-amp)); }
+  74%  { rotate: calc(var(--arm-max) * .92 * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes wave-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  9%   { rotate: calc(4deg * var(--act-amp)); }
+  26%  { rotate: calc(var(--arm-max) * -1 * var(--act-amp)); }
+  38%  { rotate: calc((var(--arm-max) - 10deg) * -1 * var(--act-amp)); }
+  50%  { rotate: calc(var(--arm-max) * -1 * var(--act-amp)); }
+  62%  { rotate: calc((var(--arm-max) - 10deg) * -1 * var(--act-amp)); }
+  74%  { rotate: calc(var(--arm-max) * -.92 * -1 * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 双手举起（少年问好时蹦一下用） */
+/* 少年“招手”：原来举到 118–126°（举手），现在改成小臂侧摆 ≤ 40° */
+@keyframes arms-up-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(var(--arm-max) * var(--act-amp)); }
+  40%  { rotate: calc(var(--arm-max) * .82 * var(--act-amp)); }
+  62%  { rotate: calc(var(--arm-max) * var(--act-amp)); }
+  80%  { rotate: calc(var(--arm-max) * .88 * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes arms-up-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(var(--arm-max) * -1 * var(--act-amp)); }
+  40%  { rotate: calc(var(--arm-max) * -.82 * -1 * var(--act-amp)); }
+  62%  { rotate: calc(var(--arm-max) * -1 * var(--act-amp)); }
+  80%  { rotate: calc(var(--arm-max) * -.88 * -1 * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 少年招手时的轻微起伏（原来是 hop，蹦起来那一下手臂会跟着甩） */
+@keyframes greet-bob {
+  0%, 100% { translate: 0 0; }
+  30%      { translate: 0 calc(-3px * var(--act-amp)); }
+  60%      { translate: 0 calc(1px * var(--act-amp)); }
+}
+
+/* 问好时的轻微侧倾（替代原来的鞠躬，避免和招手打架） */
+@keyframes greet-tilt {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  26%  { rotate: calc(-3deg * var(--act-amp)); }
+  64%  { rotate: calc(-2deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* ---------------------------------------------------------- 眼睛 */
+.part--eye {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  will-change: scale;
+}
+.char--girl .part--eye { animation: blink var(--blink-girl) steps(1, end) infinite; }
+.char--boy  .part--eye { animation: blink var(--blink-boy)  steps(1, end) infinite 2.1s; }
+
+/* ---- 2026-12-13：手绘画板（editor/）的眼皮 ----
+   有 data/eyes/<角色>.json 时，build 会给出 睁/半闭/闭 三组（.lid--open/.lid--half/.lid--closed），
+   这时不再用“压扁眼睛”的 blink，而是三帧按同样的节奏交叉淡入淡出：
+   92% 左右闭上，96% 左右睁开，和原来的时间点对齐。 */
+.sprite[data-eyepaint="1"] .lid--half,
+.sprite[data-eyepaint="1"] .lid--closed { opacity: 0; }
+.sprite[data-eyepaint="1"] .part--eye { animation: none; }
+
+@keyframes lid-open {
+  0%, 91%    { opacity: 1; }
+  91.5%, 96% { opacity: 0; }
+  96.5%, 100% { opacity: 1; }
+}
+@keyframes lid-half {
+  0%, 91%     { opacity: 0; }
+  91.5%, 93%  { opacity: 1; }
+  93.5%, 100% { opacity: 0; }
+}
+@keyframes lid-closed {
+  0%, 93%     { opacity: 0; }
+  93.5%, 96%  { opacity: 1; }
+  96.5%, 100% { opacity: 0; }
+}
+.char--girl .sprite[data-eyepaint="1"] .lid--open   { animation: lid-open   var(--blink-girl) steps(1, end) infinite; }
+.char--girl .sprite[data-eyepaint="1"] .lid--half   { animation: lid-half   var(--blink-girl) steps(1, end) infinite; }
+.char--girl .sprite[data-eyepaint="1"] .lid--closed { animation: lid-closed var(--blink-girl) steps(1, end) infinite; }
+.char--boy  .sprite[data-eyepaint="1"] .lid--open   { animation: lid-open   var(--blink-boy) steps(1, end) infinite 2.1s; }
+.char--boy  .sprite[data-eyepaint="1"] .lid--half   { animation: lid-half   var(--blink-boy) steps(1, end) infinite 2.1s; }
+.char--boy  .sprite[data-eyepaint="1"] .lid--closed { animation: lid-closed var(--blink-boy) steps(1, end) infinite 2.1s; }
+
+/* 不眨眼开关对“三帧”也要生效 */
+.scene.no-blink .lid--open { opacity: 1 !important; animation: none !important; }
+.scene.no-blink .lid--half,
+.scene.no-blink .lid--closed { opacity: 0 !important; animation: none !important; }
+
+/* ---- 2026-12-14 反馈①：动作里的“眨眼”改成像素眼皮 ----
+   build_site.py 的 lid_frames() 给每只眼睛生成三层（睁眼 = 原眼睛不动）：
+       .lidframe--half   上眼皮下来 3 格
+       .lidframe--closed 闭眼（皮肤 + 下垂的闭眼线）
+       .lidframe--doze   睡着版闭眼线（更低、更粗）
+   三层默认全透明，动作里只切不透明度 —— 眼睛像素本身一动不动，
+   所以既不会把旁边的头发一起带走，也不会出现“跳”。
+   待机的眨眼仍然是原来的 scale（那时眼睛组里已经没有头发了，见 eye_mask）。 */
+.lidframe {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes lid-half-blink {
+  0%, 12%     { opacity: 0; }
+  12.5%, 80%  { opacity: 1; }
+  80.5%, 100% { opacity: 0; }
+}
+
+/* 打哈欠：半闭 → 闭 → 半闭 */
+@keyframes lid-yawn-half {
+  0%, 10%     { opacity: 0; }
+  10.5%, 26%  { opacity: 1; }
+  26.5%, 72%  { opacity: 0; }
+  72.5%, 86%  { opacity: 1; }
+  86.5%, 100% { opacity: 0; }
+}
+@keyframes lid-yawn-closed {
+  0%, 26%      { opacity: 0; }
+  26.5%, 71.5% { opacity: 1; }
+  72%, 100%    { opacity: 0; }
+}
+
+/* 摸头：开心地眯成一条线（原来用 scale 把眼睛压扁） */
+@keyframes lid-happy {
+  0%, 8%      { opacity: 0; }
+  8.5%, 92%   { opacity: 1; }
+  92.5%, 100% { opacity: 0; }
+}
+
+.char.is-ear .lidframe--half { animation: lid-half-blink 1.1s steps(1, end); }
+.char.is-pat .lidframe--closed { animation: lid-happy .9s steps(1, end) 2; }
+.char.is-yawn .lidframe--half { animation: lid-yawn-half 2.6s steps(1, end); }
+.char.is-yawn .lidframe--closed { animation: lid-yawn-closed 2.6s steps(1, end); }
+/* 眼皮自己在动的时候，别让待机的眨眼把整只眼再压一遍 */
+.char.is-ear .part--eye,
+.char.is-pat .part--eye,
+.char.is-yawn .part--eye,
+.char.is-doze .part--eye { animation: none; }
+
+/* ---- 打瞌睡（2026-12-14 新动作）----
+   身子往下沉、腰慢慢前倾，眼皮先半闭再全闭，最后“惊醒”一下抬回来。
+   只动腰（整段上身），不动头骨 —— 五官永远不会从脸上滑走。 */
+@keyframes doze-body {
+  0%, 100% { translate: 0 0; }
+  20%      { translate: 0 1px; }
+  45%, 62% { translate: 0 3px; }
+  70%      { translate: 0 -1px; }
+  80%      { translate: 0 0; }
+}
+@keyframes doze-torso {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  20%      { rotate: calc(3deg * var(--act-amp)); }
+  45%, 62% { rotate: calc(7deg * var(--act-amp)); }
+  70%      { rotate: calc(-1.5deg * var(--act-amp)); }
+  80%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes lid-doze-half {
+  0%, 6%      { opacity: 0; }
+  6.5%, 18%   { opacity: 1; }
+  18.5%, 84%  { opacity: 0; }
+  84.5%, 94%  { opacity: 1; }
+  94.5%, 100% { opacity: 0; }
+}
+@keyframes lid-doze-closed {
+  0%, 18%     { opacity: 0; }
+  18.5%, 84%  { opacity: 1; }
+  84.5%, 100% { opacity: 0; }
+}
+.char.is-doze .body { animation: doze-body 4.6s ease-in-out; }
+.char.is-doze .part--torso { animation: doze-torso 4.6s ease-in-out; }
+.char.is-doze .lidframe--half { animation: lid-doze-half 4.6s steps(1, end); }
+.char.is-doze .lidframe--doze { animation: lid-doze-closed 4.6s steps(1, end); }
+
+/* 不眨眼开关对眼皮也生效 */
+.scene.no-blink .lidframe { opacity: 0 !important; animation: none !important; }
+
+/* ---------------------------------------------------------- 腿 */
+.part--leg {
+  transform-box: fill-box;
+  transform-origin: 50% 2%;
+  will-change: rotate;
+}
+
+/* ---------------------------------------------------- 身体 / 姿态 */
+.body {
+  transform-origin: 50% 100%;
+  animation: breathe 4.6s ease-in-out infinite;
+  will-change: translate;
+}
+
+.char.is-walking .body {
+  animation:
+    walk-bob calc(var(--step) * 2) ease-in-out infinite,
+    walk-sway calc(var(--step) * 2) ease-in-out infinite alternate;
+}
+.char.is-walking .leg--l { animation: step-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .leg--r { animation: step-r var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--l { animation: arm-swing-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--r { animation: arm-swing-r var(--step) ease-in-out infinite alternate; }
+/* 手臂比腿慢半拍（overlapping action），不然像机器人 */
+.char.is-walking .arm--l,
+.char.is-walking .arm--r { animation-delay: calc(var(--step) * -.18); }
+
+/* task-5：第二段跟着摆，膝盖弯一点、手肘带一点，走路才不像两根硬棍 */
+.char.is-walking .leg--lo-l { animation: knee-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .leg--lo-r { animation: knee-r var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--lo-l { animation: elbow-swing-l var(--step) ease-in-out infinite alternate; }
+.char.is-walking .arm--lo-r { animation: elbow-swing-r var(--step) ease-in-out infinite alternate; }
+
+/* 问好：少女抬左手挥两下；少年双手举起 + 蹦 */
+.char--girl.is-greeting .arm--l { animation: wave-l var(--greet) cubic-bezier(.3, .1, .2, 1); }
+.char--girl.is-greeting .sprite { animation: greet-tilt var(--greet) ease-in-out; }
+.char--boy.is-greeting .arm--l { animation: arms-up-l var(--greet) cubic-bezier(.2, .9, .3, 1); }
+.char--boy.is-greeting .arm--r { animation: arms-up-r var(--greet) cubic-bezier(.2, .9, .3, 1); animation-delay: .06s; }
+.char--boy.is-greeting .body { animation: greet-bob var(--greet) cubic-bezier(.3, .1, .3, 1); }
+/* task-5：挥手时下臂跟着折一下；少年举手时下臂略微绷直 */
+.char--girl.is-greeting .arm--lo-l { animation: hand-wave var(--greet) cubic-bezier(.3, .1, .2, 1); }
+.char--boy.is-greeting .arm--lo-l,
+.char--boy.is-greeting .arm--lo-r { animation: v-straighten var(--greet) cubic-bezier(.2, .9, .3, 1); }
+
+/* 走路时脚下的阴影跟着"轻"一点 */
+.char.is-walking .contact { opacity: .72; }
+
+/* ---------------------------------------------------------- 爱心 */
+.fx {
+  position: absolute;
+  left: 50%;
+  top: -6%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.fx i {
+  position: absolute;
+  display: block;
+  width: 1em;
+  height: 1em;
+  font-size: 3px;
+  opacity: 0;
+  /* 7 x 6 的像素爱心（深粉 + 高光，在粉发上也看得清） */
+  box-shadow:
+    1em 0 #e8357c, 2em 0 #ffe0ee, 4em 0 #e8357c, 5em 0 #e8357c,
+    0 1em #e8357c, 1em 1em #ffe0ee, 2em 1em #ff8dbc, 3em 1em #e8357c, 4em 1em #e8357c, 5em 1em #e8357c, 6em 1em #e8357c,
+    0 2em #e8357c, 1em 2em #e8357c, 2em 2em #e8357c, 3em 2em #e8357c, 4em 2em #e8357c, 5em 2em #e8357c, 6em 2em #e8357c,
+    1em 3em #e8357c, 2em 3em #e8357c, 3em 3em #e8357c, 4em 3em #e8357c, 5em 3em #e8357c,
+    2em 4em #e8357c, 3em 4em #e8357c, 4em 4em #e8357c,
+    3em 5em #e8357c;
+}
+.char--boy .fx i {
+  box-shadow:
+    1em 0 #1f7fd4, 2em 0 #dcf1ff, 4em 0 #1f7fd4, 5em 0 #1f7fd4,
+    0 1em #1f7fd4, 1em 1em #dcf1ff, 2em 1em #6cbdf0, 3em 1em #1f7fd4, 4em 1em #1f7fd4, 5em 1em #1f7fd4, 6em 1em #1f7fd4,
+    0 2em #1f7fd4, 1em 2em #1f7fd4, 2em 2em #1f7fd4, 3em 2em #1f7fd4, 4em 2em #1f7fd4, 5em 2em #1f7fd4, 6em 2em #1f7fd4,
+    1em 3em #1f7fd4, 2em 3em #1f7fd4, 3em 3em #1f7fd4, 4em 3em #1f7fd4, 5em 3em #1f7fd4,
+    2em 4em #1f7fd4, 3em 4em #1f7fd4, 4em 4em #1f7fd4,
+    3em 5em #1f7fd4;
+}
+.fx i:nth-child(1) { left: -30px; top: 0; font-size: 4px; }
+.fx i:nth-child(2) { left: 6px;   top: -4px; font-size: 3px; }
+.fx i:nth-child(3) { left: -6px;  top: 14px; font-size: 5px; }
+
+.char.is-greeting .fx i { animation: heart-up 1.9s ease-out forwards; }
+.char.is-greeting .fx i:nth-child(2) { animation-delay: .55s; }
+.char.is-greeting .fx i:nth-child(3) { animation-delay: 1.05s; }
+
+/* 无障碍：要点减少动效的用户，只保留呼吸 */
+@media (prefers-reduced-motion: reduce) {
+  .char .body { animation: none !important; }
+  .part--arm { animation: none !important; }
+  .part--eye { animation: none !important; }
+  .lidframe { animation: none !important; }
+  .part--leg { animation: none !important; }
+  .char.is-greeting .sprite { animation: none !important; }
+  .char .fx i { animation: none !important; }
+}
+
+
+/* task-6：小腿就是正常屈膝（-3…-18°）。鞋的朝向不用在这里补偿：
+   鞋是单独的骨头，js/feet.js 每帧把“鞋的世界角度 = 大腿+小腿+鞋”归零，
+   所以膝盖可以正常弯、鞋面照样是平的（见 NOTES 4.2）。 */
+@keyframes knee-l {
+  from { rotate: calc(-3deg * var(--act-amp)); }
+  to   { rotate: calc(-18deg * var(--act-amp)); }
+}
+@keyframes knee-r {
+  from { rotate: calc(-18deg * var(--act-amp)); }
+  to   { rotate: calc(-3deg * var(--act-amp)); }
+}
+@keyframes elbow-swing-l {
+  from { rotate: calc(6deg * var(--act-amp)); }
+  to   { rotate: calc(16deg * var(--act-amp)); }
+}
+@keyframes elbow-swing-r {
+  from { rotate: calc(16deg * var(--act-amp)); }
+  to   { rotate: calc(6deg * var(--act-amp)); }
+}
+@keyframes hand-wave {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  9%        { rotate: calc(-6deg * var(--act-amp)); }
+  26%       { rotate: calc(30deg * var(--act-amp)); }
+  38%       { rotate: calc(20deg * var(--act-amp)); }
+  50%       { rotate: calc(30deg * var(--act-amp)); }
+  62%       { rotate: calc(20deg * var(--act-amp)); }
+  74%       { rotate: calc(34deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes v-straighten {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  20%       { rotate: calc(12deg * var(--act-amp)); }
+  45%       { rotate: calc(6deg * var(--act-amp)); }
+  70%       { rotate: calc(10deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* ============================================================
+   task-6 · 骨架（bones）
+   每一根骨头就是一个 CSS 变量，默认 0：
+       --r-torso / --r-head              腰、头（角度）
+       --r-arm-up-l/r  --r-arm-lo-l/r    肩、肘
+       --r-leg-up-l/r  --r-leg-lo-l/r    大腿根、膝
+   平时这些变量没人设，rotate 就是 0，动画照旧由关键帧接管（关键帧优先于
+   普通声明）。控制面板一拖动就给角色加 .is-posed，把关键帧全关掉，这时
+   变量是唯一的姿势来源 —— 也就是“手动摆骨架”。
+   ============================================================ */
+.part--torso,
+.part--head {
+  transform-box: view-box;
+  rotate: var(--r-torso, 0deg);
+}
+.part--head {
+  rotate: var(--r-head, 0deg);
+}
+.part--torso {
+  translate: var(--t-torso-x, 0px) var(--t-torso-y, 0px);
+}
+
+.arm--up-l { rotate: var(--r-arm-up-l, 0deg); }
+.arm--up-r { rotate: var(--r-arm-up-r, 0deg); }
+.arm--lo-l { rotate: var(--r-arm-lo-l, 0deg); }
+.arm--lo-r { rotate: var(--r-arm-lo-r, 0deg); }
+.leg--up-l { rotate: calc(var(--r-leg-up-l, 0deg) + var(--r-hip, 0deg)); }
+.leg--up-r { rotate: calc(var(--r-leg-up-r, 0deg) + var(--r-hip, 0deg)); }
+.leg--lo-l { rotate: var(--r-leg-lo-l, 0deg); }
+.leg--lo-r { rotate: var(--r-leg-lo-r, 0deg); }
+
+/* 手动摆姿势：关掉一切自动动画（呼吸、眨眼、走路、反应），
+   只留骨架变量 + 网格（js/deform.js 照旧跟着关节转，接缝不会裂） */
+/* 手动摆姿势 = 接管：整个角色里一条动画都不许跑。
+   待机循环（呼吸 / 眨眼 / 手臂微摆）、走路、问好、反应、爱心全部停掉，
+   骨架变量和网格是唯一驱动（js/deform.js 照旧跟着关节转，接缝不会裂）。
+   用 * 而不是逐个列，以后再加动画也不会漏。 */
+.char.is-posed,
+.char.is-posed * {
+  animation: none !important;
+}
+
+/* 骨架线框（js/rig.js 画，R 键或 ?rig=1 打开） */
+.rig-layer {
+  display: none;
+  pointer-events: none;
+}
+.sprite.rig-on .rig-layer {
+  display: block;
+}
+.rig-layer line {
+  stroke: var(--rig-line, #e8357c);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  opacity: .82;
+}
+.rig-layer circle {
+  fill: var(--rig-dot, #e8357c);
+  opacity: .9;
+}
+.rig-layer .rig-halo {
+  fill: none;
+  stroke: var(--rig-line, #e8357c);
+  stroke-width: 1;
+  opacity: .55;
+}
+.char--boy .rig-layer {
+  --rig-line: #1f7fd4;
+  --rig-dot: #1f7fd4;
+}
+
+/* ============================================================
+   task-6 · 补充动作（面板“动作”里多出来的几种）
+   全部只动骨头的 CSS 变量/独立变换属性，接缝由网格兜住，不会裂。
+   ============================================================ */
+
+/* 鞠躬：腰前倾 + 头低下去，两只手稍微往前收 */
+@keyframes bow {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  22%       { rotate: calc(11deg * var(--act-amp)); }
+  46%       { rotate: calc(9deg * var(--act-amp)); }
+  70%       { rotate: calc(12deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes bow-head {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  22%       { rotate: calc(4.5deg * var(--act-amp)); }
+  46%       { rotate: calc(3deg * var(--act-amp)); }
+  70%       { rotate: calc(5deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes bow-arm-l {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  30%       { rotate: calc(9deg * var(--act-amp)); }
+  70%       { rotate: calc(9deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes bow-arm-r {
+  0%        { rotate: calc(0deg * var(--act-amp)); }
+  30%       { rotate: calc(-9deg * var(--act-amp)); }
+  70%       { rotate: calc(-9deg * var(--act-amp)); }
+  100%      { rotate: calc(0deg * var(--act-amp)); }
+}
+.char.is-bow .part--torso { animation: bow 1.9s cubic-bezier(.32, .06, .3, 1); }
+/* 鞠躬只转腰：头骨再单独转 = 五官从脸上滑走（2026-12-13 反馈③） */
+.char.is-bow .arm--up-l { animation: bow-arm-l 1.9s ease-in-out; }
+.char.is-bow .arm--up-r { animation: bow-arm-r 1.9s ease-in-out; }
+.char.is-bow .body { animation: bow-body 1.9s ease-in-out; }
+@keyframes bow-body {
+  0%, 100% { translate: 0 0; }
+  30%      { translate: 0 calc(3px * var(--act-amp)); }
+  70%      { translate: 0 calc(3px * var(--act-amp)); }
+}
+
+/* 蹦一下：先蹲（往下压）再弹起来，最后落地回弹 */
+@keyframes hop-body {
+  0%   { translate: 0 0; }
+  12%  { translate: 0 calc(6px * var(--act-amp)); }
+  32%  { translate: 0 calc(-26px * var(--act-amp)); }
+  52%  { translate: 0 0; }
+  64%  { translate: 0 calc(4px * var(--act-amp)); }
+  78%  { translate: 0 calc(-7px * var(--act-amp)); }
+  90%  { translate: 0 calc(1px * var(--act-amp)); }
+  100% { translate: 0 0; }
+}
+@keyframes hop-leg {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  12%      { rotate: calc(6deg * var(--act-amp)); }
+  32%      { rotate: calc(-6deg * var(--act-amp)); }
+  52%      { rotate: calc(3deg * var(--act-amp)); }
+  70%      { rotate: calc(-2deg * var(--act-amp)); }
+}
+/* 2026-12-09 反馈：蹦一下**落地时两只手要同时轻轻一震**，不能一只先动一只后动。
+   原因：原来左右手用的是同一条关键帧、右手加了 `reverse` —— 负向播放让两只手
+   的时间轴错开（右手比左手晚一个周期）。现在左右手各一条关键帧，时间点一致，
+   只在落地那一下（52–70%）同步震两下，幅度也小。 */
+@keyframes hop-arm-l {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  32%      { rotate: calc(16deg * var(--act-amp)); }   /* 起跳：双手一起收一点 */
+  52%      { rotate: calc(-3deg * var(--act-amp)); }   /* 落地：同步轻震 */
+  60%      { rotate: calc(2.4deg * var(--act-amp)); }
+  68%      { rotate: calc(-1.2deg * var(--act-amp)); }
+  76%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes hop-arm-r {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  32%      { rotate: calc(-16deg * var(--act-amp)); }
+  52%      { rotate: calc(3deg * var(--act-amp)); }
+  60%      { rotate: calc(-2.4deg * var(--act-amp)); }
+  68%      { rotate: calc(1.2deg * var(--act-amp)); }
+  76%      { rotate: calc(0deg * var(--act-amp)); }
+}
+.char.is-hop .body { animation: hop-body 1.1s cubic-bezier(.3, .7, .4, 1); }
+.char.is-hop .arm--up-l { animation: hop-arm-l 1.1s ease-out; }
+.char.is-hop .arm--up-r { animation: hop-arm-r 1.1s ease-out; }
+/* 手肘也跟着同一条时间轴轻折一下（同样左右同步） */
+.char.is-hop .arm--lo-l { animation: hop-fore-l 1.1s ease-out; }
+.char.is-hop .arm--lo-r { animation: hop-fore-r 1.1s ease-out; }
+/* 腿同样不能用 reverse（会让左右腿错开）；写两条对称的，时间点一致 */
+.char.is-hop .leg--up-l { animation: hop-leg-l 1.1s ease-in-out; }
+.char.is-hop .leg--up-r { animation: hop-leg-r 1.1s ease-in-out; }
+@keyframes hop-leg-l {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  12%      { rotate: calc(3deg * var(--act-amp)); }
+  32%      { rotate: calc(-6deg * var(--act-amp)); }
+  52%      { rotate: calc(2deg * var(--act-amp)); }
+  70%      { rotate: calc(-1.4deg * var(--act-amp)); }
+}
+@keyframes hop-leg-r {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  12%      { rotate: calc(-3deg * var(--act-amp)); }
+  32%      { rotate: calc(6deg * var(--act-amp)); }
+  52%      { rotate: calc(-2deg * var(--act-amp)); }
+  70%      { rotate: calc(1.4deg * var(--act-amp)); }
+}
+
+@keyframes hop-fore-l {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  32%      { rotate: calc(6deg * var(--act-amp)); }
+  52%      { rotate: calc(-2deg * var(--act-amp)); }
+  60%      { rotate: calc(1.4deg * var(--act-amp)); }
+  76%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes hop-fore-r {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  32%      { rotate: calc(-6deg * var(--act-amp)); }
+  52%      { rotate: calc(2deg * var(--act-amp)); }
+  60%      { rotate: calc(-1.4deg * var(--act-amp)); }
+  76%      { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 打哈欠：头往后仰、身体跟着伸开，两只手臂往下压 */
+@keyframes yawn-body {
+  0%   { translate: 0 0; }
+  30%  { translate: 0 calc(-3px * var(--act-amp)); }
+  60%  { translate: 0 calc(-4px * var(--act-amp)); }
+  100% { translate: 0 0; }
+}
+@keyframes yawn-head {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  25%  { rotate: calc(-3.5deg * var(--act-amp)); }
+  55%  { rotate: calc(-5deg * var(--act-amp)); }
+  80%  { rotate: calc(-2deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes yawn-torso {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  30%  { rotate: calc(-3.5deg * var(--act-amp)); }
+  65%  { rotate: calc(-4.5deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes yawn-arm {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  35%      { rotate: calc(-14deg * var(--act-amp)); }
+  70%      { rotate: calc(-10deg * var(--act-amp)); }
+}
+.char.is-yawn .body { animation: yawn-body 2.6s ease-in-out; }
+/* 打哈欠：头骨不再单独转（会把五官从脸上滑走），后仰交给腰 */
+.char.is-yawn .part--torso { animation: yawn-torso 2.6s ease-in-out; }
+.char.is-yawn .arm--up-l { animation: yawn-arm 2.6s ease-in-out; }
+.char.is-yawn .arm--up-r { animation: yawn-arm 2.6s ease-in-out; }
+/* 2026-12-14: the yawn squint is now .lidframe--half / --closed (see the lid block above) */
+
+/* 点头 / 摇头：只动头骨，幅度小但看得清 */
+@keyframes nod {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  18%  { rotate: calc(4.5deg * var(--act-amp)); }
+  36%  { rotate: calc(-2deg * var(--act-amp)); }
+  54%  { rotate: calc(4deg * var(--act-amp)); }
+  72%  { rotate: calc(-1deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes shake {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  15%  { rotate: calc(-4deg * var(--act-amp)); }
+  35%  { rotate: calc(4deg * var(--act-amp)); }
+  55%  { rotate: calc(-3deg * var(--act-amp)); }
+  75%  { rotate: calc(3deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+.char.is-nod .part--torso { animation: nod 1.5s ease-in-out; }
+.char.is-shake .part--torso { animation: shake 1.5s ease-in-out; }
+
+/* 面板：动作幅度（--act-amp）与“不眨眼”
+   2026-12-13 反馈④：所有动作幅度降到之前的 40%~60% —— 默认 0.5。
+   面板滑杆（0.2–1.2，默认 0.5）就是在这个基线上再放大/缩小。 */
+:root { --act-amp: 0.5; }
+
+.scene.no-blink .part--eye { animation: none !important; }
+
+/* 视线跟随开关：关掉时把 app.js 写在行内的 --look-* 压回 0 */
+html.no-follow .sprite,
+html.no-follow .part--eye {
+  --look-x: 0px !important;
+  --look-y: 0px !important;
+}
+
+/* ============================================================
+   2026-12-09 · 微动作（待机 / 招手 / 自动演出都用这一组）
+   原则：全部在几度以内、几百毫秒，只动骨头不动位置。
+   ============================================================ */
+@keyframes micro-tilt {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  30%      { rotate: calc(2.4deg * var(--act-amp)); }
+  70%      { rotate: calc(-1.6deg * var(--act-amp)); }
+}
+.char.is-tilt .part--torso { animation: micro-tilt 1.8s ease-in-out; }
+
+@keyframes micro-ear {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  22%      { rotate: calc(-4deg * var(--act-amp)); }
+  44%      { rotate: calc(3deg * var(--act-amp)); }
+  62%      { rotate: calc(-2deg * var(--act-amp)); }
+}
+/* 耳朵单独抖：借用 arm 骨骼的空动作不合适，这里让头侧一下 + 眼睛微微眯 */
+.char.is-ear .part--torso { animation: micro-ear 1.1s ease-in-out; }
+/* 2026-12-14: the ear-twitch squint is now .lidframe--half (see the lid block above) */
+
+/* 东张西望：只转视线（--look-x），不转头 */
+@keyframes micro-look {
+  0%, 100% { translate: 0 0; }
+  22%      { translate: -2px 0; }
+  46%      { translate: 2px 0; }
+  68%      { translate: -1px 1px; }
+}
+.char.is-look .part--eye { animation: micro-look 1.7s ease-in-out; }
+
+/* 点头 / 摇头已有（nod / shake），这里把幅度再收小一点 */
+@keyframes nod {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(3deg * var(--act-amp)); }
+  40%  { rotate: calc(-1deg * var(--act-amp)); }
+  60%  { rotate: calc(2.4deg * var(--act-amp)); }
+  80%  { rotate: calc(-.6deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes shake {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(-2.6deg * var(--act-amp)); }
+  45%  { rotate: calc(2.6deg * var(--act-amp)); }
+  70%  { rotate: calc(-1.8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}

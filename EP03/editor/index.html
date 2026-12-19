@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>task-6 · 表情 / 眼睛画板</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header class="top">
+  <b class="brand">task-6 画板</b>
+  <div class="seg" id="who">
+    <button class="on" data-who="girl">少女</button>
+    <button data-who="boy">少年</button>
+  </div>
+  <div class="seg" id="tabs">
+    <button class="on" data-tab="eyes">眼睛 / 眨眼</button>
+    <button data-tab="mouth">表情 / 嘴型</button>
+  </div>
+  <span class="grow"></span>
+  <span class="hint">左键画 · 右键吸色 · 滚轮缩放 · 空格拖动 · Ctrl+Z 撤销</span>
+  <button class="btn primary" id="save">保存并构建</button>
+  <button class="btn" id="export">导出 JSON</button>
+  <span class="status" id="status"></span>
+</header>
+
+<main class="wrap">
+  <div class="left">
+    <canvas id="stage"></canvas>
+    <div class="toolbar">
+      <label class="ck"><input type="checkbox" id="show-art" checked> 显示原画</label>
+      <label class="sl alpha">原画透明度
+        <input type="range" id="art-alpha" min="0" max="100" step="5" value="55">
+        <b id="art-alpha-label">55%</b></label>
+      <label class="ck"><input type="checkbox" id="show-box" checked> 显示区域框</label>
+      <span class="zoom">缩放 <b id="zoom-label">6×</b></span>
+    </div>
+  </div>
+
+  <aside class="right">
+    <!-- 眼睛 -->
+    <section id="pane-eyes">
+      <div class="row"><span class="lab">哪只眼</span>
+        <div class="chips" id="eye-list">
+          <button class="chip on" data-eye="0">左眼</button>
+          <button class="chip" data-eye="1">右眼</button>
+        </div>
+      </div>
+      <div class="row"><span class="lab">帧</span>
+        <div class="chips" id="eye-frame">
+          <button class="chip on" data-frame="closed">闭眼</button>
+          <button class="chip" data-frame="half">半闭</button>
+          <button class="chip" data-frame="open">睁眼</button>
+        </div>
+      </div>
+      <p class="note">画在“眼睛框 + 3 格”里。睁眼帧就是原画，可以直接盖；闭/半闭默认先把原画抄一份当底稿。
+        保存后运行时会用遮挡位移+淡入切换这三帧（不再是简单的压扁）。</p>
+    </section>
+
+    <!-- 嘴型 -->
+    <section id="pane-mouth" hidden>
+      <div class="row"><span class="lab">表情</span>
+        <div class="chips" id="expr-list">
+          <button class="chip" data-expr="natural">平常</button>
+          <button class="chip on" data-expr="joy">开心</button>
+          <button class="chip" data-expr="sad">难过</button>
+          <button class="chip" data-expr="surprise">惊讶</button>
+          <button class="chip" data-expr="angry">生气</button>
+          <button class="chip" data-expr="shy">害羞</button>
+        </div>
+      </div>
+      <p class="note">嘴型的画板是「原来的嘴 + 20×12 格」；比原画大的部分会自动盖上去，
+        小的地方露出原画。清空某一行 = 这个表情不画嘴（保留原画）。</p>
+    </section>
+
+    <div class="tools">
+      <button class="btn tool on" data-tool="pencil" title="P">铅笔</button>
+      <button class="btn tool" data-tool="eraser" title="E">橡皮</button>
+      <button class="btn tool" data-tool="picker" title="I">吸管</button>
+      <button class="btn" id="undo" title="Ctrl+Z">撤销</button>
+      <button class="btn" id="seed">重置为原画</button>
+      <button class="btn" id="clear">清空这一帧</button>
+    </div>
+    <label class="sl">笔尖 <input type="range" id="size" min="1" max="5" step="1" value="1"></label>
+    <div class="row"><span class="lab">颜色</span><input type="color" id="color" value="#58303a">
+      <span class="pal" id="palette"></span>
+    </div>
+
+    <div class="group">
+      <div class="row"><span class="lab">预览</span></div>
+      <div class="prev" id="prev-wrap"><iframe id="prev" src="../index.html" title="预览"></iframe></div>
+      <button class="btn" id="prev-face">只看脸</button>
+      <button class="btn" id="prev-reload">刷新预览</button>
+    </div>
+    <div class="group">
+      <pre id="log" class="log"></pre>
+    </div>
+  </aside>
+</main>
+
+<dialog id="json-dialog">
+  <h3>导出（手写进 data/ 即可）</h3>
+  <label class="lab">data/eyes/&lt;角色&gt;.json</label>
+  <textarea id="json-eyes" rows="6" spellcheck="false"></textarea>
+  <label class="lab">data/mouths/&lt;角色&gt;.json</label>
+  <textarea id="json-mouths" rows="6" spellcheck="false"></textarea>
+  <div class="row right-align"><button class="btn primary" id="json-close">关闭</button></div>
+</dialog>
+
+<script src="editor.js"></script>
+</body>
+</html>

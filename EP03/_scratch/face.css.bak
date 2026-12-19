@@ -1,0 +1,81 @@
+/* ============================================================
+   task-6 · face.css
+   表情：眼睑 / 嘴 / 脸红。
+
+   状态写在角色容器上： <figure class="char" data-expr="joy">
+   立绘里每个表情是一个 <g class="expr" data-expr="...">：
+     * 眼睑在眼睛组里面（跟着眨眼和视线一起动）
+     * 嘴在头部组的 part--mouth 里
+   只有匹配当前 data-expr 的那个变体显示，别的 display:none。
+
+   没有 data-expr 时按 natural 处理（build_site 已经把 natural 写进元素，
+   这里再兜一层，方便手工改 HTML 时不出错）。
+   ============================================================ */
+
+.part--mouth .expr {
+  display: none;
+}
+
+.char[data-expr="natural"] .expr[data-expr="natural"],
+.char[data-expr="joy"] .expr[data-expr="joy"],
+.char[data-expr="sad"] .expr[data-expr="sad"],
+.char[data-expr="surprise"] .expr[data-expr="surprise"],
+.char[data-expr="angry"] .expr[data-expr="angry"],
+.char[data-expr="shy"] .expr[data-expr="shy"] {
+  display: inline;
+}
+
+/* 开心 / 害羞的时候脸红着自己出来；难过只给一点点 */
+.char[data-expr="joy"] .part--blush,
+.char[data-expr="shy"] .part--blush {
+  opacity: .68;
+}
+.char[data-expr="sad"] .part--blush {
+  opacity: .3;
+}
+
+/* 生气：几乎不脸红，只留一点点（脸是绷着的） */
+.char[data-expr="angry"] .part--blush {
+  opacity: .18;
+}
+
+/* 惊讶：头骨往上抬 1 格，眼睛也放大一点 */
+/* 2026-12-13：表情里“抬头/低头”也改成动腰 —— 头骨单独动只会让五官在脸上滑 */
+.char[data-expr="surprise"] .part--torso {
+  translate: 0 -1px;
+}
+
+/* 害羞：视线往下一格（--look-y 是 app.js 点击视线用的，这里只补默认值） */
+.char[data-expr="shy"] .part--eye {
+  translate: var(--look-x, 0px) calc(var(--look-y, 0px) + 1px);
+}
+
+/* 难过：微微低头 */
+.char[data-expr="sad"] .part--torso {
+  translate: 0 1px;
+}
+/* ---- 眼睛：只“放大”，不缩 ----
+   缩小会把眼睛盒子里原本的像素让出来，露出眨眼垫片（一片发白的补丁），
+   放大永远是盖在别人身上，不会露底。所以眯眼没做，圆眼/惊喜做了。 ---- */
+.char[data-expr="surprise"] .part--eye {
+  animation: none;
+  scale: 1.06 1.1;
+  transform-origin: 50% 60%;
+}
+
+/* 表情强度：0 → 没有任何表情变化，1 → 完全（滑杆 --expr-strength） */
+:root { --expr-strength: 1; }
+
+.char[data-expr="joy"] .part--blush,
+.char[data-expr="shy"] .part--blush {
+  opacity: calc(.68 * var(--expr-strength));
+}
+.char[data-expr="sad"] .part--blush { opacity: calc(.3 * var(--expr-strength)); }
+.char[data-expr="angry"] .part--blush { opacity: calc(.18 * var(--expr-strength)); }
+
+/* 表情的眼睛（scale）按强度插值：1 → 正常，0 → 不动 */
+.char[data-expr="joy"] .part--eye    { scale: 1 calc(1 - .48 * var(--expr-strength)); }
+.char[data-expr="sad"] .part--eye    { scale: 1 calc(1 - .26 * var(--expr-strength)); }
+.char[data-expr="surprise"] .part--eye { scale: calc(1 + .06 * var(--expr-strength)) calc(1 + .10 * var(--expr-strength)); transform-origin: 50% 60%; }
+.char[data-expr="angry"] .part--eye  { scale: 1 calc(1 - .34 * var(--expr-strength)); }
+.char[data-expr="shy"] .part--eye    { scale: 1 calc(1 - .40 * var(--expr-strength)); }

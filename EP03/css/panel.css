@@ -1,0 +1,226 @@
+/* ============================================================
+   task-6 · panel.css
+   控制面板：动作 / 表情 / 关节 / 骨架开关。
+
+   面板是普通 HTML，不进 <main class="scene">，所以点它不会触发角色反应。
+   配色跟着场景走（粉 + 蓝、半透明玻璃），左下角，H 键收起。
+   ============================================================ */
+
+.panel {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 20;
+  width: min(340px, calc(100vw - 36px));
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .72);
+  background: rgba(255, 251, 253, .93);
+  box-shadow: 0 10px 30px rgba(122, 74, 100, .16), 0 1px 0 rgba(255, 255, 255, .9) inset;
+  /* 不要 backdrop-filter：整页每帧都要重新合成，无头环境实测掉 20 fps */
+  font: 12px/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+  color: #5c4152;
+  color-scheme: light;   /* 滑杆轨道跟着走浅色，别被系统深色主题弄成黑条 */
+}
+
+/* 收起就是彻底不画（用 opacity 过渡会在虚拟时间里留一层半透明的鬼影） */
+.panel.is-hidden {
+  display: none;
+}
+
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.panel__title {
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #47303d;
+}
+.panel__hint {
+  flex: 1;
+  font-size: 10.5px;
+  color: #a08796;
+  letter-spacing: .02em;
+}
+.panel__x {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a08796;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.panel__x:hover {
+  background: rgba(232, 53, 124, .1);
+  color: #e8357c;
+}
+
+.panel__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.panel__row--sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(174, 133, 158, .32);
+}
+.panel__row--foot {
+  justify-content: space-between;
+}
+
+.panel__label {
+  flex: 0 0 30px;
+  font-size: 11px;
+  color: #9d8494;
+  letter-spacing: .04em;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(174, 133, 158, .3);
+  background: rgba(255, 255, 255, .8);
+  color: #6b4c5e;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+.chip:hover {
+  border-color: rgba(232, 53, 124, .45);
+  color: #c02f68;
+}
+.chip.is-on {
+  background: linear-gradient(#ff8fb6, #f76a9c);
+  border-color: #f76a9c;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(232, 53, 124, .28);
+}
+
+.panel__slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #9d8494;
+}
+.panel__slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  /* 自己画轨道和滑块：不加这段时无头浏览器会把轨道渲染成黑条 */
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.panel__slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(174, 133, 158, .38);
+}
+.panel__slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #f76a9c;
+  box-shadow: 0 1px 3px rgba(232, 53, 124, .4);
+}
+.panel__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #6b4c5e;
+  cursor: pointer;
+}
+.panel__check input {
+  accent-color: #f76a9c;
+}
+
+@media (max-width: 620px), (max-height: 560px) {
+  .panel {
+    left: 10px;
+    bottom: 10px;
+    width: min(300px, calc(100vw - 20px));
+    font-size: 11.5px;
+  }
+}
+
+/* 面板收起时露出来的小按钮：小屏默认收起，免得挡住角色 */
+.panel-open {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 21;
+  display: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(174, 133, 158, .38);
+  background: rgba(255, 251, 253, .94);
+  box-shadow: 0 6px 18px rgba(122, 74, 100, .14);
+  color: #6b4c5e;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  color-scheme: light;
+}
+.panel-open:hover {
+  border-color: rgba(232, 53, 124, .5);
+  color: #c02f68;
+}
+.panel.is-hidden ~ .panel-open {
+  display: inline-block;
+}
+@media (max-width: 620px), (max-height: 560px) {
+  .panel-open {
+    left: 10px;
+    bottom: 10px;
+  }
+}
+
+/* ---------- 行为开关 / 高级折叠 ---------- */
+.panel__row--behave {
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(174, 133, 158, .32);
+}
+
+.panel__adv {
+  margin-top: 8px;
+  border-top: 1px dashed rgba(174, 133, 158, .32);
+  padding-top: 6px;
+}
+.panel__adv > summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: #9d8494;
+  letter-spacing: .03em;
+  list-style: none;
+}
+.panel__adv > summary::-webkit-details-marker { display: none; }
+.panel__adv > summary::before { content: '▸ '; }
+.panel__adv[open] > summary::before { content: '▾ '; }

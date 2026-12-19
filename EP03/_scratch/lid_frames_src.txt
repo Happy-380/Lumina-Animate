@@ -1,0 +1,124 @@
+def lid_frames(palette, box, mask, pad, ink, skin_i, H, W, notskin=None):
+    """Three eyelid frames for one eye: rects of palette indices, absolute coords.
+
+    2026-12-14 feedback (1): action blinks no longer squash the eye
+    (`scale: 1 .07` squeezed the whole group into a line -- it "jumped" and the
+    edge exposed the pad).  Instead we draw the lid pixel by pixel:
+        half   -- top 3 rows of the eye become skin, a 1px lash line on the edge;
+        closed -- the whole eye becomes skin + one closed-eye line;
+        doze   -- the sleepy version: line lower, one gentle sag.
+
+    Skin comes from the eye pad (same colours as the face); the line uses the
+    darkest swatch in the drawing (the original lash colour: #6a3f48 girl,
+    #364e68 boy).
+
+    Three contours are used on purpose:
+      * `fbot_raw` (the mask itself) decides where the line sits -- the lash
+        line's own height, so the lid reads like a lid;
+      * `fbot` (grown over `notskin` pixels, max 3 rows) decides how much skin
+        is painted -- the boy's lighter lower iris is not in the mask, and a
+        closed lid must cover it too;
+      * `body` (the tall, contiguous columns) decides how wide the line is --
+        the lash tips stick out 2-5px beyond the eye and a line through them
+        looks like a stray brow.
+    """
+    x0, y0, x1, y1 = box
+    cols = np.where(mask.any(0))[0]
+    if not cols.size:
+        return {}
+    cols = np.arange(cols.min(), cols.max() + 1)
+    top = np.full(len(cols), -1)
+    bot = np.full(len(cols), -1)
+    for i, x in enumerate(cols):
+        ys = np.where(mask[:, x])[0]
+        if ys.size:
+            top[i], bot[i] = int(ys.min()), int(ys.max())
+
+    def flat(a):
+        out = a.copy()
+        for i in range(len(a)):
+            w = [int(v) for v in a[max(0, i - 2):i + 3] if v >= 0]
+            if w:
+                out[i] = int(np.median(w))
+        return out
+
+    ftop, fbot_raw = flat(top), flat(bot)
+    height = np.where(top >= 0, bot - top, 0)
+    # tallest contiguous run of columns = the eye itself (lash tips are short)
+    thr = max(3, int(round(0.55 * float(height.max()))))
+    sel = height >= thr
+    body = np.zeros_like(sel)
+    run_start = None
+    best = (0, 0)
+    for i, v in enumerate(sel):
+        if v and run_start is None:
+            run_start = i
+        if run_start is not None and (not v or i == len(sel) - 1):
+            end = i if (v and i == len(sel) - 1) else i - 1
+            if end - run_start > best[1] - best[0]:
+                best = (run_start, end)
+            run_start = None
+    body[best[0]:best[1] + 1] = sel[best[0]:best[1] + 1]
+    if not body.any():
+        body = top >= 0
+
+    # grow the *painted* area (never the eye group) over the non-skin pixels
+    if notskin is not None:
+        for i, x in enumerate(cols):
+            if bot[i] < 0:
+                continue
+            y = int(bot[i]) + 1
+            while y <= min(y1 - 1, int(bot[i]) + 3) and notskin[y, x]:
+                bot[i] = y
+                y += 1
+    fbot = flat(bot)
+
+    def skin(x, y):
+        v = pad[y][x] if 0 <= y < H and 0 <= x < len(pad[y]) else -1
+        return int(v) if v >= 0 else int(skin_i)
+
+    def blank():
+        return np.full((H, W), -1, int)
+
+    # one smooth line height for the whole eye: the median contour of the mask,
+    # so a single stray pixel cannot tilt it.
+    cx = (float(cols.min()) + float(cols.max())) * 0.5
+    hw = max(1.0, (float(cols.max()) - float(cols.min())) * 0.5)
+    t_med = int(round(float(np.median(ftop[body]))))
+    b_med = int(round(float(np.median(fbot_raw[body]))))
+    span = max(1, b_med - t_med)
+
+    frames = {}
+
+    # ---- half: upper lid comes down 3px
+    g = blank()
+    for i, x in enumerate(cols):
+        t, b = int(ftop[i]), int(fbot[i])
+        if t < 0 or b < t:
+            continue
+        cut = min(b, t + 3)
+        for y in range(t, cut):
+            g[y, x] = skin(x, y)
+        g[cut, x] = ink
+    frames['half'] = to_rects(g.tolist())
+
+    # ---- closed / doze: whole eye -> skin, plus one closed-eye line
+    for name, frac, extra, sag_amp in (('closed', 0.5, 0, 0.0), ('doze', 0.62, 0, 1.0)):
+        g = blank()
+        for i, x in enumerate(cols):
+            t, b = int(ftop[i]), int(fbot[i])
+            if t < 0 or b < t:
+                continue
+            for y in range(t, b + 1):
+                g[y, x] = skin(x, y)
+            if not body[i]:
+                continue
+            u = (float(x) - cx) / hw
+            y = t_med + int(round(frac * span)) + extra
+            y += int(round(sag_amp * (1.0 - u * u)))
+            y = max(int(ftop[i]), min(y, int(fbot[i]) - 1))
+            for k in range(2):          # 2 rows all the way: 1 row breaks on every step
+                if y + k < H:
+                    g[y + k, x] = ink
+        frames[name] = to_rects(g.tolist())
+    return frames

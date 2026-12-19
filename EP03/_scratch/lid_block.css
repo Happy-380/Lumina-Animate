@@ -1,0 +1,86 @@
+/* ---- 2026-12-14 反馈①：动作里的“眨眼”改成像素眼皮 ----
+   build_site.py 的 lid_frames() 给每只眼睛生成三层（睁眼 = 原眼睛不动）：
+       .lidframe--half   上眼皮下来 3 格
+       .lidframe--closed 闭眼（皮肤 + 下垂的闭眼线）
+       .lidframe--doze   睡着版闭眼线（更低、更粗）
+   三层默认全透明，动作里只切不透明度 —— 眼睛像素本身一动不动，
+   所以既不会把旁边的头发一起带走，也不会出现“跳”。
+   待机的眨眼仍然是原来的 scale（那时眼睛组里已经没有头发了，见 eye_mask）。 */
+.lidframe {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes lid-half-blink {
+  0%, 12%     { opacity: 0; }
+  12.5%, 80%  { opacity: 1; }
+  80.5%, 100% { opacity: 0; }
+}
+
+/* 打哈欠：半闭 → 闭 → 半闭 */
+@keyframes lid-yawn-half {
+  0%, 10%     { opacity: 0; }
+  10.5%, 26%  { opacity: 1; }
+  26.5%, 72%  { opacity: 0; }
+  72.5%, 86%  { opacity: 1; }
+  86.5%, 100% { opacity: 0; }
+}
+@keyframes lid-yawn-closed {
+  0%, 26%      { opacity: 0; }
+  26.5%, 71.5% { opacity: 1; }
+  72%, 100%    { opacity: 0; }
+}
+
+/* 摸头：开心地眯成一条线（原来用 scale 把眼睛压扁） */
+@keyframes lid-happy {
+  0%, 8%      { opacity: 0; }
+  8.5%, 92%   { opacity: 1; }
+  92.5%, 100% { opacity: 0; }
+}
+
+.char.is-ear .lidframe--half { animation: lid-half-blink 1.1s steps(1, end); }
+.char.is-pat .lidframe--closed { animation: lid-happy .9s steps(1, end) 2; }
+.char.is-yawn .lidframe--half { animation: lid-yawn-half 2.6s steps(1, end); }
+.char.is-yawn .lidframe--closed { animation: lid-yawn-closed 2.6s steps(1, end); }
+/* 眼皮自己在动的时候，别让待机的眨眼把整只眼再压一遍 */
+.char.is-ear .part--eye,
+.char.is-pat .part--eye,
+.char.is-yawn .part--eye,
+.char.is-doze .part--eye { animation: none; }
+
+/* ---- 打瞌睡（2026-12-14 新动作）----
+   身子往下沉、腰慢慢前倾，眼皮先半闭再全闭，最后“惊醒”一下抬回来。
+   只动腰（整段上身），不动头骨 —— 五官永远不会从脸上滑走。 */
+@keyframes doze-body {
+  0%, 100% { translate: 0 0; }
+  20%      { translate: 0 1px; }
+  45%, 62% { translate: 0 3px; }
+  70%      { translate: 0 -1px; }
+  80%      { translate: 0 0; }
+}
+@keyframes doze-torso {
+  0%, 100% { rotate: calc(0deg * var(--act-amp)); }
+  20%      { rotate: calc(3deg * var(--act-amp)); }
+  45%, 62% { rotate: calc(7deg * var(--act-amp)); }
+  70%      { rotate: calc(-1.5deg * var(--act-amp)); }
+  80%      { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes lid-doze-half {
+  0%, 6%      { opacity: 0; }
+  6.5%, 18%   { opacity: 1; }
+  18.5%, 84%  { opacity: 0; }
+  84.5%, 94%  { opacity: 1; }
+  94.5%, 100% { opacity: 0; }
+}
+@keyframes lid-doze-closed {
+  0%, 18%     { opacity: 0; }
+  18.5%, 84%  { opacity: 1; }
+  84.5%, 100% { opacity: 0; }
+}
+.char.is-doze .body { animation: doze-body 4.6s ease-in-out; }
+.char.is-doze .part--torso { animation: doze-torso 4.6s ease-in-out; }
+.char.is-doze .lidframe--half { animation: lid-doze-half 4.6s steps(1, end); }
+.char.is-doze .lidframe--doze { animation: lid-doze-closed 4.6s steps(1, end); }
+
+/* 不眨眼开关对眼皮也生效 */
+.scene.no-blink .lidframe { opacity: 0 !important; animation: none !important; }

@@ -1,0 +1,85 @@
+def behind_fill(grid, holes, palette, rgb, lum, W, H, cx=None, src=None,
+                hair_tone=None, reach=14):
+    """肢体下面那层像素（task-6）。
+
+    手臂/腿是从 base 里挖出来的，转到别处以后原位置就是空的 —— 抬手会露出页面
+    背景。这里铺一层“背景板”，只有肢体挪开时才看得见，静止时被肢体完全盖住。
+
+    做法：每行取洞左右两侧最近的一格非描边颜色，左半铺左、右半铺右，
+    再做 11 行竖直中值压掉逐行跳色，最后就近量化回调色板。
+
+    2026-12-14 反馈：少女袖子后面是头发，但靠外那一侧正好是深一档的发色
+    `#b55e76`（亮度 123 < 150，被当成“描边”剔掉了）—— 6 格里一格都不合格，
+    只能退回另一侧（白色连衣裙），于是补出来的头发比旁边的头发浅一截。
+    现在 `side_colour()` 先在 6 格内找非描边色；找不到就再往外看 `reach` 格，
+    允许收 `hair_tone`（= 头发色：够艳、偏红、亮度 100~175）里的深发色。
+    少年是蓝发（R < G），`hair_tone` 里一个都没有，他的补板一像素不变。
+
+    试过但更差的方案（放大都看得出来，别再走）：
+      * 按行镜面填充（把边界外侧折进洞里）：头发纹理对了，但会把袖子的轮廓线
+        反复折进去，变成万花筒；中心对称镜像同理（另一侧正好也是洞）；
+      * 横向拉普拉斯扩散：描边参与平均 → 灰紫脏斑；
+      * 以身体中线为轴取“远侧”同部位：每列取到的东西不一样 → 横条纹。
+    这套画里“手后面到底是什么”本来就没画，平滑铺色是唯一不抢戏的答案。
+    """
+    hole = np.zeros((H, W), bool)
+    for m in holes:
+        hole |= m
+    if not hole.any():
+        return np.full((H, W), -1, np.int32)
+
+    # 补板往里收一格：洞的最外圈贴在肢体轮廓上，填到那儿会在待机时从肢体边缘
+    # 漏出 1px（实测 84 个像素）。收进来以后静止画面和 task-5 完全一致（0 差）。
+    inner = hole.copy()
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        shifted = np.zeros_like(hole)
+        shifted[max(0, dy):H + min(0, dy), max(0, dx):W + min(0, dx)] =             hole[max(0, -dy):H + min(0, -dy), max(0, -dx):W + min(0, -dx)]
+        inner &= shifted
+    hole = inner
+
+    dark = np.array([l < 150 for l in lum], bool)
+    field = np.full((H, W, 3), np.nan, np.float32)
+    ok = (grid >= 0) & ~dark[np.where(grid >= 0, grid, 0)]
+    srcg = grid if src is None else src
+
+    def side_colour(y, x0, step):
+        for x in range(x0, x0 + 6 * step, step):
+            if 0 <= x < W and ok[y, x]:
+                return rgb[grid[y, x]].astype(np.float32)
+        if hair_tone is not None:
+            # 靠外那一侧是深一档的头发：往外多看几格，收头发色
+            for x in range(x0, x0 + reach * step, step):
+                if 0 <= x < W:
+                    v = srcg[y, x]
+                    if v >= 0 and hair_tone[v] and not hole[y, x]:
+                        return rgb[v].astype(np.float32)
+        return np.full(3, np.nan, np.float32)
+
+    for y in range(H):
+        xs = np.where(hole[y])[0]
+        if not xs.size:
+            continue
+        a, b = int(xs.min()), int(xs.max())
+        left = side_colour(y, max(0, a - 1), -1)
+        right = side_colour(y, min(W - 1, b + 1), 1)
+        mid = (a + b) // 2
+        for x in range(a, b + 1):
+            pick = left if x <= mid else right
+            if np.isnan(pick).any():
+                pick = right if np.isnan(left).any() else left
+            field[y, x] = pick
+
+    win = 11
+    half = win // 2
+    pad = np.pad(field, ((half, half), (0, 0), (0, 0)), mode="edge")
+    med = np.nanmedian(np.stack([pad[i:i + H] for i in range(win)]), axis=0)
+    field[hole] = med[hole]
+
+    idx = np.where(hole & ~np.isnan(field[:, :, 0]))
+    target = field[idx]
+    d = ((rgb[None, :, :] - target[:, None, :]) ** 2).sum(2)
+    out = np.full((H, W), -1, np.int32)
+    out[idx] = d.argmin(1)
+    return out
+
+

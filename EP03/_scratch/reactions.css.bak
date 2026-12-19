@@ -1,0 +1,338 @@
+/* ============================================================
+   task-3 · reactions.css
+   点击之后角色怎么反应。导演（js/app.js）只负责加/去状态类：
+
+     .is-pat       被摸头   → 开心眯眼 + 轻轻晃 + 飘爱心
+     .is-shy       戳身体   → 后仰 + 脸红
+     .is-startled  戳到眼睛 → 吓一跳 + 脸红 + "!"
+     .is-tickle    点腿/脚  → 腿抖 + 蹦一下
+     视线          任何点击 → 眼睛朝点击方向偏移（--look-x / --look-y）
+     地面点击              → 走过去（复用 .is-walking）
+
+   注：眼睛的眨眼动画用的是 `scale`，视线用的是 `translate`，
+   两者是独立的变换属性，可以同时生效。
+   ============================================================ */
+
+:root {
+  --ping-a: #ff7fae;
+  --ping-b: #ffffff;
+}
+
+/* SVG 图形本身参与命中测试（点在镂空处不会误判） */
+.sprite { pointer-events: auto; }
+
+/* ---------------------------------------------------------- 视线跟随 */
+/* 眼睛整体（睫毛+虹膜+高光）最多挪 2 格，再多就会和眼窝脱开； */
+/* 身子再朝点击方向轻轻偏一点，读起来才像"在看那边"。      */
+.part--eye {
+  translate: var(--look-x, 0) var(--look-y, 0);
+  transition: translate .14s ease-out;
+}
+.body {
+  rotate: var(--lean, 0deg);
+  transition: rotate .3s ease-out;
+}
+
+/* ---------------------------------------------------------- 脸红 */
+.part--blush {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease-out;
+}
+.char.is-shy .part--blush,
+.char.is-startled .part--blush,
+.char.is-pat .part--blush {
+  opacity: .72;
+}
+
+/* ------------------------------------------------ 手势（手臂 group） */
+/* 摸头：两只手都抬起来，开心地小幅扑棱 */
+/* 2026-12-09：手臂上抬 ≤ 40°。摸头原来是 42–44°，改成 26–30°（手停在头侧） */
+@keyframes pat-arm-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(28deg * var(--act-amp)); }
+  36%  { rotate: calc(22deg * var(--act-amp)); }
+  52%  { rotate: calc(30deg * var(--act-amp)); }
+  68%  { rotate: calc(22deg * var(--act-amp)); }
+  84%  { rotate: calc(27deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes pat-arm-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(-28deg * var(--act-amp)); }
+  36%  { rotate: calc(-22deg * var(--act-amp)); }
+  52%  { rotate: calc(-30deg * var(--act-amp)); }
+  68%  { rotate: calc(-22deg * var(--act-amp)); }
+  84%  { rotate: calc(-27deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 害羞：手往身前收，带一点抖 */
+/* 害羞：肩膀往上缩、手臂贴紧身体（+ 号是往身体里收）。
+   角度只能给到 9°：再多手臂就压到躯干上，袖子原来的位置会露出透明洞。 */
+@keyframes shy-arm-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  25%  { rotate: calc(9deg * var(--act-amp)); }
+  45%  { rotate: calc(6deg * var(--act-amp)); }
+  65%  { rotate: calc(8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes shy-arm-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  25%  { rotate: calc(-9deg * var(--act-amp)); }
+  45%  { rotate: calc(-6deg * var(--act-amp)); }
+  65%  { rotate: calc(-8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 吓一跳：手先往外炸开，再慢慢收 */
+@keyframes startle-arm-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  10%  { rotate: calc(34deg * var(--act-amp)); }
+  24%  { rotate: calc(26deg * var(--act-amp)); }
+  46%  { rotate: calc(16deg * var(--act-amp)); }
+  70%  { rotate: calc(6deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes startle-arm-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  10%  { rotate: calc(-34deg * var(--act-amp)); }
+  24%  { rotate: calc(-26deg * var(--act-amp)); }
+  46%  { rotate: calc(-16deg * var(--act-amp)); }
+  70%  { rotate: calc(-6deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+
+/* 挠痒：手臂快速小幅抖动 */
+@keyframes tickle-arm-l {
+  from { rotate: calc(14deg * var(--act-amp)); }
+  to   { rotate: calc(2deg * var(--act-amp)); }
+}
+@keyframes tickle-arm-r {
+  from { rotate: calc(-14deg * var(--act-amp)); }
+  to   { rotate: calc(-2deg * var(--act-amp)); }
+}
+
+/* 大幅动作时隐藏袖内侧衬片（走路/静息/挠痒时保留） */
+.char.is-pat .part--arm-back,
+.char.is-startled .part--arm-back { opacity: 0; }
+
+.char.is-pat .arm--l { animation: pat-arm-l 1.9s cubic-bezier(.3, .8, .3, 1); }
+.char.is-pat .arm--r { animation: pat-arm-r 1.9s cubic-bezier(.3, .8, .3, 1); }
+.char.is-shy .arm--l { animation: shy-arm-l 1.3s ease-in-out; }
+.char.is-shy .arm--r { animation: shy-arm-r 1.3s ease-in-out; }
+.char.is-startled .arm--l { animation: startle-arm-l 1.2s cubic-bezier(.2, .8, .3, 1); }
+.char.is-startled .arm--r { animation: startle-arm-r 1.2s cubic-bezier(.2, .8, .3, 1); }
+.char.is-tickle .arm--l { animation: tickle-arm-l .18s linear infinite alternate; }
+.char.is-tickle .arm--r { animation: tickle-arm-r .18s linear infinite alternate; }
+/* task-5：反应里也让下臂参与，不然只有上臂在转、手肘是死的 */
+.char.is-pat .arm--lo-l { animation: pat-fore-l 1.9s cubic-bezier(.3, .8, .3, 1); }
+.char.is-pat .arm--lo-r { animation: pat-fore-r 1.9s cubic-bezier(.3, .8, .3, 1); }
+.char.is-shy .arm--lo-l { animation: shy-fore-l 1.3s ease-in-out; }
+.char.is-shy .arm--lo-r { animation: shy-fore-r 1.3s ease-in-out; }
+.char.is-startled .arm--lo-l { animation: startle-fore-l 1.2s cubic-bezier(.2, .8, .3, 1); }
+.char.is-startled .arm--lo-r { animation: startle-fore-r 1.2s cubic-bezier(.2, .8, .3, 1); }
+.char.is-tickle .arm--lo-l { animation: tickle-fore-l .18s linear infinite alternate; }
+.char.is-tickle .arm--lo-r { animation: tickle-fore-r .18s linear infinite alternate; }
+
+/* ---------------------------------------------------------- 被摸头 */
+@keyframes pat-body {
+  0%, 100% { translate: 0 0; }
+  30%      { translate: 0 -5px; }
+  60%      { translate: 0 0; }
+}
+@keyframes pat-tilt {
+  from { rotate: calc(-3.5deg * var(--act-amp)); }
+  to   { rotate: calc(3.5deg * var(--act-amp)); }
+}
+@keyframes happy-eyes {
+  0%, 100% { scale: 1 1; }
+  40%, 90% { scale: 1.06 .42; }
+}
+
+.char.is-pat .body { animation: pat-body .55s ease-in-out 3; }
+.char.is-pat .sprite { animation: pat-tilt .5s ease-in-out infinite alternate; }
+.char.is-pat .part--eye { animation: happy-eyes .9s steps(1, end) 2; }
+
+/* ---------------------------------------------------------- 戳身体：害羞 */
+@keyframes shy-lean {
+  0%   { rotate: calc(0deg * var(--act-amp));   translate: 0 0; }
+  22%  { rotate: calc(-5deg * var(--act-amp));  translate: -4px 0; }
+  55%  { rotate: calc(-3deg * var(--act-amp));  translate: -2px 0; }
+  100% { rotate: calc(0deg * var(--act-amp));   translate: 0 0; }
+}
+.char.is-shy .body { animation: shy-lean 1.1s ease-out; }
+
+/* ---------------------------------------------------------- 戳眼睛：吓一跳 */
+@keyframes startled {
+  0%   { translate: 0 0;     rotate: calc(0deg * var(--act-amp)); }
+  12%  { translate: 0 -16px; rotate: calc(-3deg * var(--act-amp)); }
+  26%  { translate: 0 0;     rotate: calc(2deg * var(--act-amp)); }
+  38%  { translate: 0 -6px;  rotate: calc(-1.5deg * var(--act-amp)); }
+  52%  { translate: 0 0;     rotate: calc(0deg * var(--act-amp)); }
+  100% { translate: 0 0;     rotate: calc(0deg * var(--act-amp)); }
+}
+.char.is-startled .body { animation: startled .9s ease-out; }
+
+/* "!" 气泡 */
+@keyframes mark-pop {
+  0%   { opacity: 0; translate: 0 10px; scale: .5; }
+  22%  { opacity: 1; translate: 0 0;    scale: 1; }
+  75%  { opacity: 1; translate: 0 -4px; scale: 1; }
+  100% { opacity: 0; translate: 0 -12px; scale: 1; }
+}
+.mark {
+  position: absolute;
+  left: 64%;
+  top: -3%;
+  width: 1em;
+  height: 1em;
+  font-size: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+.mark i {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  box-shadow:
+    0 0 #ff4f7f, 1em 0 #ff4f7f,
+    0 1em #ff4f7f, 1em 1em #ff4f7f,
+    0 2em #ff4f7f, 1em 2em #ff4f7f,
+    0 3em #ff4f7f, 1em 3em #ff4f7f,
+    0 4em #ff4f7f, 1em 4em #ff4f7f,
+    /* 空一行 */
+    0 6em #ff4f7f, 1em 6em #ff4f7f,
+    0 7em #ff4f7f, 1em 7em #ff4f7f;
+}
+.char.is-startled .mark { animation: mark-pop .9s ease-out; }
+
+/* ---------------------------------------------------------- 点腿：被挠痒 */
+@keyframes tickle-leg-l {
+  from { rotate: calc(9deg * var(--act-amp));  translate: -2px 0; }
+  to   { rotate: calc(-9deg * var(--act-amp)); translate: 2px 0; }
+}
+@keyframes tickle-leg-r {
+  from { rotate: calc(-9deg * var(--act-amp)); translate: 2px 0; }
+  to   { rotate: calc(9deg * var(--act-amp));  translate: -2px 0; }
+}
+@keyframes tickle-body {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -7px; }
+}
+.char.is-tickle .leg--l { animation: tickle-leg-l .16s linear infinite alternate; }
+.char.is-tickle .leg--r { animation: tickle-leg-r .16s linear infinite alternate; }
+.char.is-tickle .body   { animation: tickle-body .16s linear infinite alternate; }
+
+/* ---------------------------------------------------------- 点击落点标记 */
+@keyframes ping {
+  0%   { opacity: 0; scale: .4; }
+  18%  { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1.5; }
+}
+.ping {
+  position: fixed;
+  z-index: 9;
+  width: 1em;
+  height: 1em;
+  margin: -.5em 0 0 -.5em;
+  font-size: 4px;
+  pointer-events: none;
+  animation: ping .75s ease-out forwards;
+  /* 像素方环：24 个方块拼一个空心方框，深浅背景都看得清 */
+  box-shadow:
+    -3em -3em 0 var(--ping-a),
+    -2em -3em 0 var(--ping-a),
+    -1em -3em 0 var(--ping-a),
+    0 -3em 0 var(--ping-a),
+    1em -3em 0 var(--ping-a),
+    2em -3em 0 var(--ping-a),
+    3em -3em 0 var(--ping-a),
+    -3em -2em 0 var(--ping-a),
+    3em -2em 0 var(--ping-a),
+    -3em -1em 0 var(--ping-a),
+    3em -1em 0 var(--ping-a),
+    -3em 0 0 var(--ping-a),
+    3em 0 0 var(--ping-a),
+    -3em 1em 0 var(--ping-a),
+    3em 1em 0 var(--ping-a),
+    -3em 2em 0 var(--ping-a),
+    3em 2em 0 var(--ping-a),
+    -3em 3em 0 var(--ping-a),
+    -2em 3em 0 var(--ping-a),
+    -1em 3em 0 var(--ping-a),
+    0 3em 0 var(--ping-a),
+    1em 3em 0 var(--ping-a),
+    2em 3em 0 var(--ping-a),
+    3em 3em 0 var(--ping-a);
+}
+
+/* ---------------------------------------------------------- 爱心复用 */
+.char.is-pat .fx i,
+.char.is-shy .fx i { animation: heart-up 1.7s ease-out forwards; }
+.char.is-pat .fx i:nth-child(2),
+.char.is-shy .fx i:nth-child(2) { animation-delay: .4s; }
+.char.is-pat .fx i:nth-child(3),
+.char.is-shy .fx i:nth-child(3) { animation-delay: .8s; }
+
+/* ---------------------------------------------------------- 减少动效 */
+@media (prefers-reduced-motion: reduce) {
+  .char .body,
+  .char .sprite,
+  .char .part--eye,
+  .char .leg--l,
+  .char .leg--r,
+  .char .fx i,
+  .char .mark { animation: none !important; }
+  .ping { display: none; }
+}
+
+
+@keyframes pat-fore-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(12deg * var(--act-amp)); }
+  45%  { rotate: calc(6deg * var(--act-amp)); }
+  62%  { rotate: calc(12deg * var(--act-amp)); }
+  82%  { rotate: calc(4deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes pat-fore-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  20%  { rotate: calc(-12deg * var(--act-amp)); }
+  45%  { rotate: calc(-6deg * var(--act-amp)); }
+  62%  { rotate: calc(-12deg * var(--act-amp)); }
+  82%  { rotate: calc(-4deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes shy-fore-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  35%  { rotate: calc(-12deg * var(--act-amp)); }
+  60%  { rotate: calc(-8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes shy-fore-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  35%  { rotate: calc(12deg * var(--act-amp)); }
+  60%  { rotate: calc(8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes startle-fore-l {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  18%  { rotate: calc(14deg * var(--act-amp)); }
+  40%  { rotate: calc(8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes startle-fore-r {
+  0%   { rotate: calc(0deg * var(--act-amp)); }
+  18%  { rotate: calc(-14deg * var(--act-amp)); }
+  40%  { rotate: calc(-8deg * var(--act-amp)); }
+  100% { rotate: calc(0deg * var(--act-amp)); }
+}
+@keyframes tickle-fore-l {
+  from { rotate: calc(-3deg * var(--act-amp)); }
+  to   { rotate: calc(3deg * var(--act-amp)); }
+}
+@keyframes tickle-fore-r {
+  from { rotate: calc(3deg * var(--act-amp)); }
+  to   { rotate: calc(-3deg * var(--act-amp)); }
+}

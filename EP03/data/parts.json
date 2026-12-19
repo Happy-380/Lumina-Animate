@@ -1,0 +1,224 @@
+{
+ "girl": {
+  "name": "girl",
+  "width": 212,
+  "height": 352,
+  "hip": 258,
+  "chin": 143,
+  "eyes": [
+   [
+    65,
+    88,
+    94,
+    110
+   ],
+   [
+    116,
+    88,
+    145,
+    110
+   ]
+  ],
+  "skin": "#ffffff",
+  "joints": {
+   "arm-l": {
+    "seam": 206,
+    "pivot": [
+     50,
+     206
+    ]
+   },
+   "arm-r": {
+    "seam": 203,
+    "pivot": [
+     162,
+     203
+    ]
+   },
+   "leg-l": {
+    "seam": 300,
+    "pivot": [
+     86,
+     300
+    ],
+    "ankle": 346,
+    "foot_pivot": [
+     94,
+     346
+    ],
+    "sole_angle": 4.13
+   },
+   "leg-r": {
+    "seam": 300,
+    "pivot": [
+     126,
+     300
+    ],
+    "ankle": 346,
+    "foot_pivot": [
+     118,
+     346
+    ],
+    "sole_angle": 1.54
+   }
+  },
+  "rects": {
+   "base": 11091,
+   "leg--l": 634,
+   "leg--r": 639,
+   "eye--l": 267,
+   "eye--r": 193
+  },
+  "arm_rects": {
+   "arm-l": 641,
+   "arm-r": 730
+  },
+  "strand_rects": 629,
+  "eyepaint": false,
+  "lids": [
+   "closed",
+   "doze",
+   "half"
+  ],
+  "mouth": [
+   109,
+   118
+  ],
+  "deform": {
+   "cells": 340,
+   "verts": 467,
+   "polys": 156,
+   "runs": 156,
+   "bytes": 16393,
+   "seams": {
+    "elbow-l": {
+     "cells": 103,
+     "polys": 56
+    },
+    "knee-l": {
+     "cells": 112,
+     "polys": 27
+    },
+    "elbow-r": {
+     "cells": 109,
+     "polys": 59
+    },
+    "knee-r": {
+     "cells": 112,
+     "polys": 26
+    }
+   }
+  }
+ },
+ "boy": {
+  "name": "boy",
+  "width": 130,
+  "height": 352,
+  "hip": 238,
+  "chin": 130,
+  "eyes": [
+   [
+    32,
+    70,
+    57,
+    94
+   ],
+   [
+    75,
+    70,
+    100,
+    94
+   ]
+  ],
+  "skin": "#fffff5",
+  "joints": {
+   "arm-l": {
+    "seam": 195,
+    "pivot": [
+     18,
+     195
+    ]
+   },
+   "arm-r": {
+    "seam": 194,
+    "pivot": [
+     112,
+     194
+    ]
+   },
+   "leg-l": {
+    "seam": 289,
+    "pivot": [
+     48,
+     289
+    ],
+    "ankle": 334,
+    "foot_pivot": [
+     45,
+     334
+    ],
+    "sole_angle": -16.49
+   },
+   "leg-r": {
+    "seam": 289,
+    "pivot": [
+     84,
+     289
+    ],
+    "ankle": 334,
+    "foot_pivot": [
+     86,
+     334
+    ],
+    "sole_angle": 16.05
+   }
+  },
+  "rects": {
+   "base": 4853,
+   "leg--l": 847,
+   "leg--r": 833,
+   "eye--l": 140,
+   "eye--r": 166
+  },
+  "arm_rects": {
+   "arm-l": 592,
+   "arm-r": 494
+  },
+  "strand_rects": 0,
+  "eyepaint": false,
+  "lids": [
+   "closed",
+   "doze",
+   "half"
+  ],
+  "mouth": [
+   69,
+   102
+  ],
+  "deform": {
+   "cells": 360,
+   "verts": 499,
+   "polys": 144,
+   "runs": 144,
+   "bytes": 17106,
+   "seams": {
+    "elbow-l": {
+     "cells": 73,
+     "polys": 25
+    },
+    "knee-l": {
+     "cells": 112,
+     "polys": 38
+    },
+    "elbow-r": {
+     "cells": 78,
+     "polys": 31
+    },
+    "knee-r": {
+     "cells": 112,
+     "polys": 38
+    }
+   }
+  }
+ }
+}
